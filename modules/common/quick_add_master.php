@@ -26,7 +26,10 @@ $allowedTables = [
     'clinical_investigations',
     'clinical_diagnoses',
     'patient_groups',
-    'rate_cards'
+    'rate_cards',
+    'operatories',
+    'treatment_categories',
+    'treatments'
 ];
 $tableColumnMap = [
     'patient_groups' => 'group_name',

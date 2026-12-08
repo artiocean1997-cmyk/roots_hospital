@@ -144,7 +144,7 @@ $clinic = mysqli_fetch_assoc($clinicRes);
         <div class="border-top pt-4 mt-5">
             <div class="d-flex justify-content-between align-items-end">
                 <div class="small text-muted">
-                    BestoSys Practice System • Generated on <?php echo date('d M Y, h:i A'); ?><br>
+                    Root Dental Hospital • Generated on <?php echo date('d M Y, h:i A'); ?><br>
                     <span class="fst-italic">Wishing you a healthy, pain-free smile!</span>
                 </div>
                 <div class="text-center" style="min-width: 200px;">

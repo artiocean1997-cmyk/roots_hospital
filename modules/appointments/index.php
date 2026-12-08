@@ -1186,7 +1186,7 @@ foreach ($todayAppointmentsList as $item) {
                     <div class="form-inputs-col">
                         <div class="outline-field-wrap mb-0">
                             <span class="outline-floating-label">Operatory</span>
-                            <select name="operatory" class="outline-select">
+                            <select name="operatory" class="outline-select" data-creatable-table="operatories">
                                 <?php if (!empty($allOperatories)): ?>
                                     <?php foreach ($allOperatories as $idx => $op): ?>
                                         <option value="<?php echo htmlspecialchars($op['name']); ?>" <?php echo ($idx === 0) ? 'selected' : ''; ?>>
@@ -1250,7 +1250,7 @@ foreach ($todayAppointmentsList as $item) {
                             <div class="col-md-12">
                                 <div class="outline-field-wrap">
                                     <span class="outline-floating-label">Treatment Category<span class="required-star">*</span></span>
-                                    <select name="treatment_cat" id="single_treatment_cat_select" class="outline-select" onchange="filterSingleTreatmentsByCategory(this.value)">
+                                    <select name="treatment_cat" id="single_treatment_cat_select" class="outline-select" data-creatable-table="treatment_categories" onchange="filterSingleTreatmentsByCategory(this.value)">
                                         <option value="Not Specified" selected>Not Specified</option>
                                         <?php foreach ($treatmentCategories as $tc): ?>
                                             <option value="<?php echo htmlspecialchars($tc['name']); ?>" data-id="<?php echo $tc['id']; ?>">
@@ -1263,7 +1263,7 @@ foreach ($todayAppointmentsList as $item) {
                             <div class="col-md-12">
                                 <div class="outline-field-wrap">
                                     <span class="outline-floating-label">Treatment</span>
-                                    <select name="treatment" id="single_treatment_select" class="outline-select" onchange="onSingleTreatmentSelect(this)">
+                                    <select name="treatment" id="single_treatment_select" class="outline-select" data-creatable-table="treatments" onchange="onSingleTreatmentSelect(this)">
                                         <option value="">Select Treatment</option>
                                         <?php foreach ($treatmentsList as $tr): ?>
                                             <option value="<?php echo htmlspecialchars($tr['name']); ?>" 
@@ -1485,7 +1485,7 @@ foreach ($todayAppointmentsList as $item) {
                         <div class="form-inputs-col">
                             <div class="outline-field-wrap mb-0">
                                 <span class="outline-floating-label">Operatory</span>
-                                <select name="series_operatory" class="outline-select" id="series_operatory_select">
+                                <select name="series_operatory" class="outline-select" id="series_operatory_select" data-creatable-table="operatories">
                                     <option value="">Select Operatory</option>
                                     <?php if (!empty($allOperatories)): ?>
                                         <?php foreach ($allOperatories as $op): ?>
@@ -1545,7 +1545,7 @@ foreach ($todayAppointmentsList as $item) {
                                 <div class="col-md-6">
                                     <div class="outline-field-wrap mb-0">
                                         <span class="outline-floating-label">Treatment Category<span class="required-star">*</span></span>
-                                        <select name="series_treatment_cat_id" id="series_treatment_category_select" class="outline-select" onchange="filterSeriesTemplatesByCategory(this.value)">
+                                        <select name="series_treatment_cat_id" id="series_treatment_category_select" class="outline-select" data-creatable-table="treatment_categories" onchange="filterSeriesTemplatesByCategory(this.value)">
                                             <option value="0">Select Treatment Category</option>
                                             <?php foreach ($seriesTreatmentCategories as $tc): ?>
                                                 <option value="<?php echo $tc['id']; ?>">

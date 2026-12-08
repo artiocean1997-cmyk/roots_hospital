@@ -91,7 +91,7 @@ if ($action === 'create_doctor') {
             mysqli_query($conn, "UPDATE users SET name = '$fullName', password = '$hashedPassword', role = '$userRole', phone = '$mobile', status = 'active' WHERE id = $uId");
             $user_id = $uId;
         } else {
-            $insertUser = mysqli_query($conn, "INSERT INTO users (name, email, phone, password, role, speciality, qualification, status) VALUES ('$fullName', '$email_personal', '$mobile', '$hashedPassword', '$userRole', '$speciality', '$qualification', 'active')");
+            $insertUser = mysqli_query($conn, "INSERT INTO users (name, username, email, phone, password, role, speciality, qualification, status) VALUES ('$fullName', '$first_name', '$email_personal', '$mobile', '$hashedPassword', '$userRole', '$speciality', '$qualification', 'active')");
             if ($insertUser) {
                 $user_id = mysqli_insert_id($conn);
             }
@@ -274,7 +274,7 @@ if ($action === 'update_doctor') {
                 mysqli_query($conn, "UPDATE users SET name = '$fullName', password = '$hashedPassword', role = '$userRole', phone = '$mobile', status = 'active' WHERE id = $uId");
                 $user_id = $uId;
             } else {
-                mysqli_query($conn, "INSERT INTO users (name, email, phone, password, role, speciality, qualification, status) VALUES ('$fullName', '$email_personal', '$mobile', '$hashedPassword', '$userRole', '$speciality', '$qualification', 'active')");
+                mysqli_query($conn, "INSERT INTO users (name, username, email, phone, password, role, speciality, qualification, status) VALUES ('$fullName', '$first_name', '$email_personal', '$mobile', '$hashedPassword', '$userRole', '$speciality', '$qualification', 'active')");
                 $user_id = mysqli_insert_id($conn);
             }
         }

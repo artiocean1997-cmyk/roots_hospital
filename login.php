@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!empty($email) && !empty($password)) {
         // Hash password check using standard md5 or direct verification matching database
-        $sql = "SELECT id, name, email, password, role FROM users WHERE email = '$email' AND status = 'active' LIMIT 1";
+        $sql = "SELECT id, name, email, password, role FROM users WHERE (LOWER(email) = LOWER('$email') OR LOWER(username) = LOWER('$email')) AND status = 'active' LIMIT 1";
         $result = mysqli_query($conn, $sql);
 
         if ($result && mysqli_num_rows($result) === 1) {
@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login | Root Dental Hospital (BestoSys Clone)</title>
+    <title>Login | Root Dental Hospital</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -160,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label class="form-label text-muted small fw-semibold">Email or Username</label>
                     <div class="input-group">
                         <span class="input-group-text bg-light border-end-0 text-muted"><i class="fa-regular fa-envelope"></i></span>
-                        <input type="email" name="email" class="form-control border-start-0 ps-0" placeholder="name@domain.com" value="" required>
+                        <input type="text" name="email" class="form-control border-start-0 ps-0" placeholder="name@domain.com" value="" required>
                     </div>
                 </div>
 
@@ -170,8 +170,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </div>
                     <div class="input-group">
                         <span class="input-group-text bg-light border-end-0 text-muted"><i class="fa-solid fa-lock"></i></span>
-                        <input type="password" name="password" class="form-control border-start-0 ps-0" placeholder="••••••••" value="" required>
+                        <input type="password" name="password" id="loginPasswordInput" class="form-control border-start-0 border-end-0 ps-0" placeholder="••••••••" value="" required>
+                        <button type="button" class="btn bg-light border border-start-0 text-muted" onclick="toggleLoginPassword()" aria-label="Toggle password visibility">
+                            <i class="fa-regular fa-eye" id="loginPasswordEyeIcon"></i>
+                        </button>
                     </div>
+                    <script>
+                        function toggleLoginPassword() {
+                            const input = document.getElementById('loginPasswordInput');
+                            const icon = document.getElementById('loginPasswordEyeIcon');
+                            if (!input || !icon) return;
+                            const isPwd = input.type === 'password';
+                            input.type = isPwd ? 'text' : 'password';
+                            icon.classList.toggle('fa-eye', !isPwd);
+                            icon.classList.toggle('fa-eye-slash', isPwd);
+                        }
+                    </script>
                 </div>
 
                 <div class="d-flex justify-content-between align-items-center mb-4">

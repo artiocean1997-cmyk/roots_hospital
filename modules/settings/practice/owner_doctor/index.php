@@ -311,23 +311,6 @@ require_once __DIR__ . '/../../../../includes/header.php';
                                 </div>
                             </div>
 
-                            <!-- Top-Right Checkbox: Consultant (Shown for Doctor, Owner and Doctor) -->
-                            <div class="col-md-3" id="wrap_consultant">
-                                <label class="custom-radio-item mb-0"><input type="checkbox" name="is_consultant" id="doc_is_consultant" value="1" onchange="onConsultantChange(this.checked)"> Consultant</label>
-                            </div>
-
-                            <!-- Top-Far-Right Checkbox: Orthodontist (Shown for Doctor, Owner and Doctor) -->
-                            <div class="col-md-3" id="wrap_orthodontist">
-                                <label class="custom-radio-item mb-0"><input type="checkbox" name="is_orthodontist" id="doc_is_orthodontist" value="1"> Orthodontist</label>
-                            </div>
-                        </div>
-
-                        <!-- Middle Row: Allow view and entry of other doctors' charges (Shown ONLY for Doctor) -->
-                        <div class="row g-3 mb-3 d-none" id="wrap_allow_charges">
-                            <div class="col-md-6"></div>
-                            <div class="col-md-6">
-                                <label class="custom-radio-item mb-0"><input type="checkbox" name="allow_other_charges" id="doc_allow_other_charges" value="1"> Allow view and entry of other doctors' charges on casesheet</label>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -731,7 +714,9 @@ require_once __DIR__ . '/../../../../includes/header.php';
         const wrapConsultant = document.getElementById('wrap_consultant');
         const wrapOrtho = document.getElementById('wrap_orthodontist');
         const wrapAllowCharges = document.getElementById('wrap_allow_charges');
-        const isConsultantChecked = document.getElementById('doc_is_consultant').checked;
+        const consultantEl = document.getElementById('doc_is_consultant');
+        if (!wrapConsultant || !wrapOrtho || !wrapAllowCharges || !consultantEl) return;
+        const isConsultantChecked = consultantEl.checked;
 
         if (role === 'Owner') {
             wrapConsultant.classList.add('d-none');
@@ -765,7 +750,8 @@ require_once __DIR__ . '/../../../../includes/header.php';
             wrapAllowCharges.classList.remove('d-none');
         } else {
             wrapAllowCharges.classList.add('d-none');
-            document.getElementById('doc_allow_other_charges').checked = false;
+            const allowChargesEl = document.getElementById('doc_allow_other_charges');
+            if (allowChargesEl) allowChargesEl.checked = false;
         }
     }
 
@@ -857,9 +843,12 @@ require_once __DIR__ . '/../../../../includes/header.php';
         document.getElementById('doc_email_personal').value = '';
         document.getElementById('doc_email_work').value = '';
 
-        document.getElementById('doc_is_consultant').checked = false;
-        document.getElementById('doc_is_orthodontist').checked = false;
-        document.getElementById('doc_allow_other_charges').checked = false;
+        const cEl = document.getElementById('doc_is_consultant');
+        const oEl = document.getElementById('doc_is_orthodontist');
+        const aEl = document.getElementById('doc_allow_other_charges');
+        if (cEl) cEl.checked = false;
+        if (oEl) oEl.checked = false;
+        if (aEl) aEl.checked = false;
 
         document.getElementById('doc_enable_login').checked = false;
         document.getElementById('doc_password').value = '';
@@ -1069,9 +1058,12 @@ require_once __DIR__ . '/../../../../includes/header.php';
         setSelect('doc_role', currentRole);
         onRoleChange(currentRole);
 
-        document.getElementById('doc_is_consultant').checked = (item.is_consultant == 1);
-        document.getElementById('doc_is_orthodontist').checked = (item.is_orthodontist == 1);
-        document.getElementById('doc_allow_other_charges').checked = (item.allow_other_charges == 1);
+        const cEl = document.getElementById('doc_is_consultant');
+        const oEl = document.getElementById('doc_is_orthodontist');
+        const aEl = document.getElementById('doc_allow_other_charges');
+        if (cEl) cEl.checked = (item.is_consultant == 1);
+        if (oEl) oEl.checked = (item.is_orthodontist == 1);
+        if (aEl) aEl.checked = (item.allow_other_charges == 1);
 
         const hasLogin = (item.enable_login == 1);
         document.getElementById('doc_enable_login').checked = hasLogin;

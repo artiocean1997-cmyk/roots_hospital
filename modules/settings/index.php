@@ -1,7 +1,8 @@
 <?php
 // C:\xampp\htdocs\roots_hospital\modules\settings\index.php
-$pageTitle = "Clinic Settings";
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../config/db.php';
+header("Location: " . BASE_URL . "/index.php");
+exit();
 check_admin();
 
 $res = mysqli_query($conn, "SELECT * FROM clinic_settings LIMIT 1");

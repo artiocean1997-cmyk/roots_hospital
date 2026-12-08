@@ -313,7 +313,7 @@ if (!preg_match('/^#[0-9a-fA-F]{6}$/', $clinicSecondaryColor)) {
             <div class="d-flex justify-content-between align-items-end">
                 <div class="small text-muted">
                     Thank you for choosing <?php echo htmlspecialchars($clinic['clinic_name'] ?? 'Root Dental Hospital'); ?>!<br>
-                    Computer generated tax receipt • Authorized BestoSys EMR
+                    Computer generated tax receipt • Root Dental Hospital EMR
                 </div>
                 <div class="text-center" style="min-width: 200px;">
                     <div class="border-bottom pb-4 mb-1"></div>

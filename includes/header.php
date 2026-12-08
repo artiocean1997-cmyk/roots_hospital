@@ -157,6 +157,17 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                     </li>
                     <li><hr class="dropdown-divider my-1"></li>
                     <li>
+                        <a class="dropdown-item small" href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#myProfileModal">
+                            <i class="fa-regular fa-user me-2"></i>My Profile
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item small" href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#myChangePasswordModal">
+                            <i class="fa-solid fa-key me-2"></i>Change Password
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
                         <a class="dropdown-item text-danger small" href="<?php echo BASE_URL; ?>/logout.php">
                             <i class="fa-solid fa-arrow-right-from-bracket me-2"></i>Sign Out
                         </a>
@@ -376,6 +387,129 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
 
         </div>
     </header>
+
+    <!-- My Profile Modal -->
+    <div class="modal fade" id="myProfileModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h6 class="modal-title fw-semibold">My Profile</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="myProfileForm" onsubmit="submitOwnProfileUpdate(event)">
+                    <div class="modal-body text-center">
+                        <?php if (!empty($loggedUserAvatar)): ?>
+                            <img src="<?php echo htmlspecialchars($loggedUserAvatar); ?>" alt="<?php echo htmlspecialchars($loggedUserName); ?>" width="72" height="72" class="rounded-circle object-fit-cover mb-2 border">
+                        <?php else: ?>
+                            <div class="mb-2 text-primary"><i class="fa-solid fa-circle-user fa-4x"></i></div>
+                        <?php endif; ?>
+                        <h6 class="mb-1 fw-semibold"><?php echo htmlspecialchars($loggedUserName); ?></h6>
+                        <span class="badge bg-primary mb-3"><?php echo htmlspecialchars($loggedUserRole); ?></span>
+                        <div class="text-start mb-2">
+                            <label class="form-label small mb-1">Username</label>
+                            <input type="text" name="username" id="myProfileUsernameInput" class="form-control form-control-sm" value="<?php echo htmlspecialchars($_SESSION['user_username'] ?? ''); ?>" placeholder="Enter username">
+                        </div>
+                        <div class="text-start">
+                            <label class="form-label small mb-1">Email ID</label>
+                            <input type="email" name="email" id="myProfileEmailInput" class="form-control form-control-sm" value="<?php echo htmlspecialchars($_SESSION['user_email'] ?? ''); ?>" required>
+                        </div>
+                        <div id="myProfileMsg" class="small mt-2 d-none text-start"></div>
+                    </div>
+                    <div class="modal-footer py-2">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Change Own Password Modal -->
+    <div class="modal fade" id="myChangePasswordModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h6 class="modal-title fw-semibold">Change Password</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="myChangePasswordForm" onsubmit="submitOwnPasswordChange(event)">
+                    <div class="modal-body">
+                        <div class="mb-2">
+                            <label class="form-label small mb-1">Current Password</label>
+                            <input type="password" name="current_password" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small mb-1">New Password</label>
+                            <input type="password" name="new_password" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small mb-1">Confirm Password</label>
+                            <input type="password" name="confirm_password" class="form-control form-control-sm" required>
+                        </div>
+                        <div id="myChangePasswordMsg" class="small mt-2 d-none"></div>
+                    </div>
+                    <div class="modal-footer py-2">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script>
+        async function submitOwnProfileUpdate(e) {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const msgEl = document.getElementById('myProfileMsg');
+            msgEl.classList.add('d-none');
+            try {
+                const res = await fetch(<?php echo json_encode(BASE_URL . '/modules/common/update_own_profile.php'); ?>, {
+                    method: 'POST',
+                    body: new FormData(form)
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    if (typeof showToast === 'function') showToast(data.message, 'success');
+                    const modalEl = document.getElementById('myProfileModal');
+                    const modalInst = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+                    if (modalInst) modalInst.hide();
+                } else {
+                    msgEl.textContent = data.message || 'Unable to update email.';
+                    msgEl.className = 'small mt-2 text-start text-danger';
+                }
+            } catch (err) {
+                msgEl.textContent = 'Unable to update email.';
+                msgEl.className = 'small mt-2 text-start text-danger';
+            }
+        }
+
+        async function submitOwnPasswordChange(e) {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const msgEl = document.getElementById('myChangePasswordMsg');
+            msgEl.classList.add('d-none');
+            try {
+                const res = await fetch(<?php echo json_encode(BASE_URL . '/modules/common/change_own_password.php'); ?>, {
+                    method: 'POST',
+                    body: new FormData(form)
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    form.reset();
+                    if (typeof showToast === 'function') showToast(data.message, 'success');
+                    const modalEl = document.getElementById('myChangePasswordModal');
+                    const modalInst = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+                    if (modalInst) modalInst.hide();
+                } else {
+                    msgEl.textContent = data.message || 'Unable to update password.';
+                    msgEl.className = 'small mt-2 text-danger';
+                }
+            } catch (err) {
+                msgEl.textContent = 'Unable to update password.';
+                msgEl.className = 'small mt-2 text-danger';
+            }
+        }
+    </script>
 
     <!-- Main Page Content Wrapper -->
     <main class="bestosys-main-content">

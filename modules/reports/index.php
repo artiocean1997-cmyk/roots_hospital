@@ -25,7 +25,7 @@ $treatmentPopRes = mysqli_query($conn, "SELECT treatment_name, COUNT(*) as cnt, 
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h4 class="fw-bold mb-1 text-dark">Practice Analytics & Revenue Reports</h4>
-        <p class="text-muted small mb-0">BestoSys financial metrics, treatment distributions and collection statistics.</p>
+        <p class="text-muted small mb-0">Financial metrics, treatment distributions and collection statistics.</p>
     </div>
     <button onclick="window.print()" class="btn btn-outline-dark no-print">
         <i class="fa-solid fa-print me-1"></i> Print Summary
