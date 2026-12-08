@@ -160,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label class="form-label text-muted small fw-semibold">Email or Username</label>
                     <div class="input-group">
                         <span class="input-group-text bg-light border-end-0 text-muted"><i class="fa-regular fa-envelope"></i></span>
-                        <input type="email" name="email" class="form-control border-start-0 ps-0" placeholder="name@domain.com" value="Rootsdentalrajkot@gmail.com" required>
+                        <input type="email" name="email" class="form-control border-start-0 ps-0" placeholder="name@domain.com" value="" required>
                     </div>
                 </div>
 
@@ -170,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </div>
                     <div class="input-group">
                         <span class="input-group-text bg-light border-end-0 text-muted"><i class="fa-solid fa-lock"></i></span>
-                        <input type="password" name="password" class="form-control border-start-0 ps-0" placeholder="••••••••" value="rootsdental" required>
+                        <input type="password" name="password" class="form-control border-start-0 ps-0" placeholder="••••••••" value="" required>
                     </div>
                 </div>
 
