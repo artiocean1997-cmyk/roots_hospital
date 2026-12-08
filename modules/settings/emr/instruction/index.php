@@ -68,7 +68,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openInstructionModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/emr/instruction/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>&search=<?php echo urlencode($search); ?>" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/instruction/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>&search=<?php echo urlencode($search); ?>" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.instruction-table-box', 'Instructions_Master_List.pdf', 'Instructions Master')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -266,7 +266,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
 
         const formData = new FormData(this);
 
-        fetch('<?php echo BASE_URL; ?>/modules/settings/emr/instruction/store.php', {
+        fetch('<?php echo BASE_URL; ?>/instruction/store.php', {
                 method: 'POST',
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest'
@@ -305,7 +305,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
         formData.append('form_action', 'delete_instruction');
         formData.append('instruction_id', id);
 
-        fetch('<?php echo BASE_URL; ?>/modules/settings/emr/instruction/store.php', {
+        fetch('<?php echo BASE_URL; ?>/instruction/store.php', {
                 method: 'POST',
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest'

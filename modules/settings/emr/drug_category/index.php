@@ -64,7 +64,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openDrugCategoryModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/emr/drug_category/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/drug-category/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.drug-category-table-box', 'Drug_Category_List.pdf', 'Drug Category List')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -233,7 +233,7 @@ document.getElementById('drugCategoryForm').addEventListener('submit', function(
 
     const formData = new FormData(this);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/drug_category/store.php', {
+    fetch('<?php echo BASE_URL; ?>/drug-category/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -272,7 +272,7 @@ function deleteDrugCategory(id, name) {
     formData.append('form_action', 'delete_drug_category');
     formData.append('drug_category_id', id);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/drug_category/store.php', {
+    fetch('<?php echo BASE_URL; ?>/drug-category/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'

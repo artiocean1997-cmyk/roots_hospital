@@ -67,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             set_flash('success', "Invoice <strong>$invoice_no</strong> generated successfully!");
-            header("Location: print.php?id=" . $invoice_id);
+            header("Location: " . BASE_URL . "/billing/print?id=" . $invoice_id);
             exit();
         } else {
             $error = "Database Error: " . mysqli_error($conn);
@@ -81,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h4 class="fw-bold mb-1 text-dark">Create Dental Invoice</h4>
         <p class="text-muted small mb-0">Generate itemized procedure bill with tooth numbers, tax and discounts.</p>
     </div>
-    <a href="index.php" class="btn btn-outline-secondary">
+    <a href="<?php echo BASE_URL; ?>/billing" class="btn btn-outline-secondary">
         <i class="fa-solid fa-arrow-left me-1"></i> Back to Invoices
     </a>
 </div>

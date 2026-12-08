@@ -1,7 +1,7 @@
 <?php
 // C:\xampp\htdocs\roots_hospital\modules\settings\index.php
 require_once __DIR__ . '/../../config/db.php';
-header("Location: " . BASE_URL . "/index.php");
+header("Location: " . BASE_URL . "/clinic");
 exit();
 check_admin();
 

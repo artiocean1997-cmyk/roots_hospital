@@ -35,7 +35,7 @@ if ($patient_id > 0) {
         <p class="text-muted small mb-0">Select individual teeth, quadrant sets and plan dental procedures visually.</p>
     </div>
     <div class="d-flex gap-2">
-        <a href="index.php" class="btn btn-outline-secondary">
+        <a href="<?php echo BASE_URL; ?>/treatments" class="btn btn-outline-secondary">
             <i class="fa-solid fa-list me-1"></i> Treatments List
         </a>
     </div>
@@ -62,7 +62,7 @@ if ($patient_id > 0) {
                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-semibold">
                     <i class="fa-solid fa-user me-1"></i> <?php echo htmlspecialchars($patient['name']); ?><?php echo !empty($patient['patient_code']) ? ' (' . htmlspecialchars($patient['patient_code']) . ')' : ''; ?>
                 </span>
-                <a href="../patients/view.php?id=<?php echo $patient['id']; ?>" class="btn btn-sm btn-outline-primary">
+                <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo $patient['id']; ?>" class="btn btn-sm btn-outline-primary">
                     <i class="fa-solid fa-folder-open me-1"></i> View EMR
                 </a>
             </div>
@@ -173,7 +173,7 @@ if ($patient_id > 0) {
                 </div>
             <?php endif; ?>
 
-            <form method="POST" action="create.php">
+            <form method="POST" action="<?php echo BASE_URL; ?>/treatments/create">
                 <input type="hidden" name="patient_id" value="<?php echo $patient_id; ?>">
                 
                 <div class="mb-3">

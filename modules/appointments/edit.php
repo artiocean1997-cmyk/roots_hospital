@@ -7,7 +7,7 @@ $id = intval($_GET['id'] ?? 0);
 $res = mysqli_query($conn, "SELECT a.*, p.name as patient_name, p.patient_code FROM appointments a LEFT JOIN patients p ON a.patient_id = p.id WHERE a.id = $id LIMIT 1");
 if (!$res || mysqli_num_rows($res) === 0) {
     set_flash('danger', "Appointment record not found.");
-    header("Location: index.php");
+    header("Location: " . BASE_URL . "/calendar");
     exit();
 }
 $app = mysqli_fetch_assoc($res);
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (mysqli_query($conn, $sql)) {
         set_flash('success', "Appointment updated successfully!");
-        header("Location: index.php?date=" . $appointment_date . "&new_apt_id=" . $id . "&is_rescheduled=1");
+        header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date . "&new_apt_id=" . $id . "&is_rescheduled=1");
         exit();
     } else {
         $error = "Database Error: " . mysqli_error($conn);
@@ -85,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h4 class="fw-bold mb-1 text-dark">Update Appointment Slot</h4>
         <p class="text-muted small mb-0">Managing visit for <?php echo htmlspecialchars($app['patient_name']); ?><?php echo !empty($app['patient_code']) ? ' (' . htmlspecialchars($app['patient_code']) . ')' : ''; ?></p>
     </div>
-    <a href="index.php?date=<?php echo $app['appointment_date']; ?>" class="btn btn-outline-secondary">
+    <a href="<?php echo BASE_URL; ?>/calendar?date=<?php echo $app['appointment_date']; ?>" class="btn btn-outline-secondary">
         <i class="fa-solid fa-arrow-left me-1"></i> Back to Schedule
     </a>
 </div>
@@ -169,7 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <button type="submit" class="btn btn-primary px-4 py-2 fw-semibold">
                             <i class="fa-solid fa-save me-1"></i> Save Changes
                         </button>
-                        <a href="../../modules/patients/view.php?id=<?php echo $app['patient_id']; ?>" class="btn btn-outline-info">
+                        <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo $app['patient_id']; ?>" class="btn btn-outline-info">
                             <i class="fa-solid fa-folder-open me-1"></i> View Patient EMR
                         </a>
                     </div>

@@ -109,16 +109,16 @@ if ($aRes) {
 
         <!-- Tabs: Birthday & Anniversary (Clickable with active state) -->
         <div class="section-subtabs mt-2">
-            <a href="index.php?event_tab=birthday" class="section-subtab <?php echo ($eventTab !== 'anniversary') ? 'active' : ''; ?>">
+            <a href="<?php echo BASE_URL; ?>/dashboard?event_tab=birthday" class="section-subtab <?php echo ($eventTab !== 'anniversary') ? 'active' : ''; ?>">
                 Birthday (<?php echo count($upcomingBirthdays); ?>)
             </a>
-            <a href="index.php?event_tab=anniversary" class="section-subtab <?php echo ($eventTab === 'anniversary') ? 'active' : ''; ?>">
+            <a href="<?php echo BASE_URL; ?>/dashboard?event_tab=anniversary" class="section-subtab <?php echo ($eventTab === 'anniversary') ? 'active' : ''; ?>">
                 Anniversary (<?php echo count($upcomingAnniversaries); ?>)
             </a>
         </div>
 
         <!-- Filter Row -->
-        <form method="GET" action="index.php" class="d-flex align-items-center gap-2 mb-3">
+        <form method="GET" action="<?php echo BASE_URL; ?>/dashboard" class="d-flex align-items-center gap-2 mb-3">
             <input type="hidden" name="event_tab" value="<?php echo htmlspecialchars($eventTab); ?>">
             <span class="status-label">Status:</span>
             <select name="event_days" class="select-sm-custom">
@@ -127,7 +127,7 @@ if ($aRes) {
                 <option value="90" <?php echo $eventDays == 90 ? 'selected' : ''; ?>>Next 3 Months</option>
             </select>
             <button type="submit" class="action-btn-sm btn-primary-dark">View</button>
-            <a href="index.php?event_tab=<?php echo htmlspecialchars($eventTab); ?>" class="action-btn-sm text-decoration-none">Reset</a>
+            <a href="<?php echo BASE_URL; ?>/dashboard?event_tab=<?php echo htmlspecialchars($eventTab); ?>" class="action-btn-sm text-decoration-none">Reset</a>
         </form>
 
         <!-- Display Data depending on active tab -->
@@ -149,7 +149,7 @@ if ($aRes) {
                             <?php foreach ($upcomingBirthdays as $pt): ?>
                                 <tr>
                                     <td>
-                                        <a href="modules/patients/view.php?id=<?php echo $pt['id']; ?>" class="fw-semibold text-dark text-decoration-none">
+                                        <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo $pt['id']; ?>" class="fw-semibold text-dark text-decoration-none">
                                             <i class="fa-solid fa-cake-candles text-primary me-2"></i><?php echo htmlspecialchars($pt['name']); ?>
                                         </a>
                                     </td>
@@ -200,7 +200,7 @@ if ($aRes) {
                             <?php foreach ($upcomingAnniversaries as $pt): ?>
                                 <tr>
                                     <td>
-                                        <a href="modules/patients/view.php?id=<?php echo $pt['id']; ?>" class="fw-semibold text-dark text-decoration-none">
+                                        <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo $pt['id']; ?>" class="fw-semibold text-dark text-decoration-none">
                                             <i class="fa-solid fa-heart text-danger me-2"></i><?php echo htmlspecialchars($pt['name']); ?>
                                         </a>
                                     </td>

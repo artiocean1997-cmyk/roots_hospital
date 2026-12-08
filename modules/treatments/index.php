@@ -26,10 +26,10 @@ $catalogRes = mysqli_query($conn, "SELECT * FROM treatment_catalog WHERE status 
         <p class="text-muted small mb-0">Track active root canals, implants, crowns, extractions and planned restorations.</p>
     </div>
     <div class="d-flex gap-2">
-        <a href="chart.php" class="btn btn-outline-info">
+        <a href="<?php echo BASE_URL; ?>/treatments/chart" class="btn btn-outline-info">
             <i class="fa-solid fa-tooth me-1"></i> Interactive Dental Chart
         </a>
-        <a href="create.php" class="btn btn-primary">
+        <a href="<?php echo BASE_URL; ?>/treatments/create" class="btn btn-primary">
             <i class="fa-solid fa-plus me-1"></i> Plan Treatment
         </a>
     </div>
@@ -38,10 +38,10 @@ $catalogRes = mysqli_query($conn, "SELECT * FROM treatment_catalog WHERE status 
 <!-- Tabs / Filter -->
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div class="btn-group btn-group-sm">
-        <a href="index.php" class="btn btn-outline-primary <?php echo empty($filter_status) ? 'active' : ''; ?>">All Treatments</a>
-        <a href="index.php?status=Planned" class="btn btn-outline-primary <?php echo ($filter_status == 'Planned') ? 'active' : ''; ?>">Planned</a>
-        <a href="index.php?status=In-Progress" class="btn btn-outline-primary <?php echo ($filter_status == 'In-Progress') ? 'active' : ''; ?>">In-Progress</a>
-        <a href="index.php?status=Completed" class="btn btn-outline-primary <?php echo ($filter_status == 'Completed') ? 'active' : ''; ?>">Completed</a>
+        <a href="<?php echo BASE_URL; ?>/treatments" class="btn btn-outline-primary <?php echo empty($filter_status) ? 'active' : ''; ?>">All Treatments</a>
+        <a href="<?php echo BASE_URL; ?>/treatments?status=Planned" class="btn btn-outline-primary <?php echo ($filter_status == 'Planned') ? 'active' : ''; ?>">Planned</a>
+        <a href="<?php echo BASE_URL; ?>/treatments?status=In-Progress" class="btn btn-outline-primary <?php echo ($filter_status == 'In-Progress') ? 'active' : ''; ?>">In-Progress</a>
+        <a href="<?php echo BASE_URL; ?>/treatments?status=Completed" class="btn btn-outline-primary <?php echo ($filter_status == 'Completed') ? 'active' : ''; ?>">Completed</a>
     </div>
 </div>
 
@@ -67,7 +67,7 @@ $catalogRes = mysqli_query($conn, "SELECT * FROM treatment_catalog WHERE status 
                                 <tr>
                                     <td>
                                         <div class="fw-bold text-dark">
-                                            <a href="../patients/view.php?id=<?php echo $row['patient_id']; ?>" class="text-dark text-decoration-none">
+                                            <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo $row['patient_id']; ?>" class="text-dark text-decoration-none">
                                                 <?php echo htmlspecialchars($row['patient_name'] ?? 'Walk-in'); ?>
                                             </a>
                                         </div>
@@ -106,7 +106,7 @@ $catalogRes = mysqli_query($conn, "SELECT * FROM treatment_catalog WHERE status 
                                         <span class="badge <?php echo $tBadge; ?> badge-status"><?php echo $row['status']; ?></span>
                                     </td>
                                     <td class="text-end">
-                                        <a href="edit.php?id=<?php echo $row['id']; ?>" class="btn btn-sm btn-light border" title="Update Treatment">
+                                        <a href="<?php echo BASE_URL; ?>/treatments/edit?id=<?php echo $row['id']; ?>" class="btn btn-sm btn-light border" title="Update Treatment">
                                             <i class="fa-regular fa-pen-to-square"></i>
                                         </a>
                                     </td>

@@ -77,7 +77,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openTemplateModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/practice/appointment_series/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/appointment-series/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.series-table-box', 'Appointment_Series_Templates.pdf', 'Appointment Series Template List')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -495,7 +495,7 @@ document.getElementById('seriesTemplateForm').addEventListener('submit', functio
     document.getElementById('series_visits_json').value = JSON.stringify(currentVisits);
     const formData = new FormData(this);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/practice/appointment_series/store.php', {
+    fetch('<?php echo BASE_URL; ?>/appointment-series/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -534,7 +534,7 @@ function deleteTemplate(id, name) {
     formData.append('form_action', 'delete_template');
     formData.append('template_id', id);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/practice/appointment_series/store.php', {
+    fetch('<?php echo BASE_URL; ?>/appointment-series/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'

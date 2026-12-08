@@ -7,7 +7,7 @@ $id = intval($_GET['id'] ?? 0);
 $res = mysqli_query($conn, "SELECT pt.*, p.name as patient_name, p.patient_code FROM patient_treatments pt LEFT JOIN patients p ON pt.patient_id = p.id WHERE pt.id = $id LIMIT 1");
 if (!$res || mysqli_num_rows($res) === 0) {
     set_flash('danger', "Treatment record not found.");
-    header("Location: index.php");
+    header("Location: " . BASE_URL . "/treatments");
     exit();
 }
 $treatment = mysqli_fetch_assoc($res);
@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (mysqli_query($conn, $sql)) {
         set_flash('success', "Treatment updated successfully!");
-        header("Location: ../patients/view.php?id=" . $treatment['patient_id']);
+        header("Location: " . BASE_URL . "/patients/view?id=" . $treatment['patient_id']);
         exit();
     } else {
         $error = "Database Error: " . mysqli_error($conn);
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h4 class="fw-bold mb-1 text-dark">Update Treatment / Procedure</h4>
         <p class="text-muted small mb-0">Patient: <?php echo htmlspecialchars($treatment['patient_name']); ?><?php echo !empty($treatment['patient_code']) ? ' (' . htmlspecialchars($treatment['patient_code']) . ')' : ''; ?></p>
     </div>
-    <a href="index.php" class="btn btn-outline-secondary">
+    <a href="<?php echo BASE_URL; ?>/treatments" class="btn btn-outline-secondary">
         <i class="fa-solid fa-arrow-left me-1"></i> Back to Treatments
     </a>
 </div>

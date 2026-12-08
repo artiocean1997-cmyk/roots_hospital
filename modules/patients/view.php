@@ -7,13 +7,13 @@ $id = intval($_GET['id'] ?? 0);
 $res = mysqli_query($conn, "SELECT * FROM patients WHERE id = $id LIMIT 1");
 if (!$res || mysqli_num_rows($res) === 0) {
     set_flash('danger', "Patient not found.");
-    header("Location: index.php");
+    header("Location: " . BASE_URL . "/patients");
     exit();
 }
 $patient = mysqli_fetch_assoc($res);
 if (!has_permission('patient', 'view')) {
     set_flash('danger', 'You do not have permission to view this patient.');
-    header("Location: index.php");
+    header("Location: " . BASE_URL . "/patients");
     exit();
 }
 
@@ -2042,10 +2042,10 @@ require_once __DIR__ . '/../../includes/header.php';
 
                         <!-- Quick Tool Icons Bar -->
                         <div class="emr-quick-tools justify-content-between px-1">
-                            <a href="../appointments/index.php" class="emr-tool-btn" title="Calendar" aria-label="Open Calendar"><i class="fa-regular fa-calendar"></i></a>
+                            <a href="<?php echo BASE_URL; ?>/calendar" class="emr-tool-btn" title="Calendar" aria-label="Open Calendar"><i class="fa-regular fa-calendar"></i></a>
                             <button type="button" class="emr-tool-btn" onclick="openBillsReceiptsModal()" title="Bills/Receipts"><i class="fa-solid fa-file-invoice"></i></button>
                             <button type="button" class="emr-tool-btn" onclick="openPatientLedgerModal()" title="Ledger"><i class="fa-solid fa-bag-shopping"></i></button>
-                            <a href="edit.php?id=<?php echo $id; ?>" class="emr-tool-btn" title="Edit Patient"><i class="fa-solid fa-pen"></i></a>
+                            <a href="<?php echo BASE_URL; ?>/patients/edit?id=<?php echo $id; ?>" class="emr-tool-btn" title="Edit Patient"><i class="fa-solid fa-pen"></i></a>
                         </div>
                     </div>
                 </div>
@@ -2078,7 +2078,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <div class="emr-card">
                     <div class="emr-card-body py-2 d-flex align-items-center justify-content-between">
                         <span class="text-success fw-bold font-size-80">Active</span>
-                        <a href="edit.php?id=<?php echo $id; ?>" class="text-primary font-size-75 text-decoration-none fw-semibold">Change</a>
+                        <a href="<?php echo BASE_URL; ?>/patients/edit?id=<?php echo $id; ?>" class="text-primary font-size-75 text-decoration-none fw-semibold">Change</a>
                     </div>
                 </div>
             </div>
@@ -2141,7 +2141,7 @@ require_once __DIR__ . '/../../includes/header.php';
                             <div class="emr-contact-summary">
                                 <div class="sec-hdr">
                                     <span>Contact</span>
-                                    <a href="edit.php?id=<?php echo $id; ?>&step=basic" class="edit-icon" title="Edit Basic Info"><i class="fa-solid fa-pen"></i></a>
+                                    <a href="<?php echo BASE_URL; ?>/patients/edit?id=<?php echo $id; ?>&step=basic" class="edit-icon" title="Edit Basic Info"><i class="fa-solid fa-pen"></i></a>
                                 </div>
                                 <div class="emr-contact-list">
                                     <div><span class="item-label">Source Type:</span> <span><?php echo htmlspecialchars(!empty($patient['source_type']) ? $patient['source_type'] : '-'); ?></span></div>
@@ -4068,7 +4068,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                                     <td class="right">
                                                         <div class="emr-row-actions">
                                                             <a href="<?php echo htmlspecialchars($receiptShareUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" aria-label="Share receipt on WhatsApp" title="Share receipt on WhatsApp"><i class="fa-solid fa-share-nodes"></i></a>
-                                                            <a href="../../modules/billing/print.php?id=<?php echo $inv['id']; ?>" onclick="printReceiptInvoice(<?php echo intval($inv['id']); ?>); return false;" class="text-secondary"><i class="fa-solid fa-print" title="Print"></i></a>
+                                                            <a href="<?php echo BASE_URL; ?>/billing/print?id=<?php echo $inv['id']; ?>" onclick="printReceiptInvoice(<?php echo intval($inv['id']); ?>); return false;" class="text-secondary"><i class="fa-solid fa-print" title="Print"></i></a>
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -4145,7 +4145,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <div id="tab_charting" class="p-4 d-none">
                         <div class="d-flex align-items-center justify-content-between mb-3">
                             <h6 class="fw-bold mb-0 text-navy">Dental Charting & Procedures</h6>
-                            <a href="../../modules/treatments/chart.php?patient_id=<?php echo $id; ?>" class="btn-add-visit text-decoration-none">
+                            <a href="<?php echo BASE_URL; ?>/treatments/chart?patient_id=<?php echo $id; ?>" class="btn-add-visit text-decoration-none">
                                 <i class="fa-solid fa-tooth me-1"></i> Open Dental Chart
                             </a>
                         </div>
@@ -5763,6 +5763,8 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
 </div>
 
 <script>
+    const APP_BASE_URL = <?php echo json_encode(BASE_URL); ?>;
+
     // Initial patient medical data for pre-selection
     const patientInitialMedical = {
         history: <?php echo json_encode($patient['medical_history'] ?? ''); ?>,
@@ -6870,7 +6872,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         }
         formData.set('habits', finalHabitsVal);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: formData
             })
@@ -6910,7 +6912,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
 
         const formData = new FormData(document.getElementById('contactInfoModalForm'));
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: formData
             })
@@ -7033,7 +7035,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         btn.innerText = 'SAVING...';
         btn.disabled = true;
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: new FormData(form)
             })
@@ -7301,7 +7303,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('table', catConfig.table);
         fd.append('name', rawName);
 
-        fetch('../../modules/common/quick_add_master.php', {
+        fetch(<?php echo json_encode(BASE_URL . '/api/quick-add-master'); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -7608,7 +7610,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('visit_date', visitDate);
         fd.append('entry_json', JSON.stringify(updatedEntry));
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -7827,7 +7829,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('plan_name', planName);
         fd.append('item_json', JSON.stringify(updatedItem));
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -8452,7 +8454,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         if (planIndex !== null && planIndex !== undefined) fd.append('plan_index', planIndex);
         fd.append('entry_index', entryIndex);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -8579,7 +8581,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('entry_index', entryIndex);
         fd.append('status', nextStatus);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -8751,7 +8753,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('note_text', noteText);
         fd.append('save_as_template', saveTpl);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -8787,7 +8789,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('entry_index', entryIndex);
         fd.append('note_index', noteIndex);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -8853,7 +8855,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('entry_index', entryIndex);
         fd.append('teeth', teethVal);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -8959,7 +8961,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             row.className = 'td-file-row';
             row.innerHTML = `
                 <div class="d-flex flex-column min-w-0">
-                    <a href="../../${escapeHtml(f.path || '')}" target="_blank" class="td-file-link">
+                    <a href="${APP_BASE_URL}/${escapeHtml(f.path || '')}" target="_blank" class="td-file-link">
                         <i class="fa-regular fa-file me-1"></i> ${escapeHtml(f.name || 'File')}
                     </a>
                     ${metaText ? `<span class="td-file-meta">${escapeHtml(metaText)}</span>` : ''}
@@ -8998,7 +9000,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('entry_index', entryIndex);
         Array.from(inp.files).forEach(file => fd.append('files[]', file));
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -9038,7 +9040,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('entry_index', entryIndex);
         fd.append('file_index', fileIndex);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -9860,7 +9862,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('visit_date', visitDate);
         fd.append('item_json', JSON.stringify(updatedItem));
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -10036,7 +10038,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             fd.append('entry_index', entryIndex);
         }
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -10078,7 +10080,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         btn.disabled = true;
 
         const formData = new FormData(document.getElementById('patientVisitEntryForm'));
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: formData
             })
@@ -10171,7 +10173,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             row.className = 'td-file-row';
             row.innerHTML = `
                 <div class="d-flex flex-column min-w-0">
-                    <a href="../../${escapeHtml(doc.file_path || '')}" target="_blank" class="td-file-link">
+                    <a href="${APP_BASE_URL}/${escapeHtml(doc.file_path || '')}" target="_blank" class="td-file-link">
                         <i class="fa-regular fa-file me-1"></i> ${escapeHtml(doc.file_name || 'File')}
                     </a>
                     ${meta ? `<span class="td-file-meta">${escapeHtml(meta)}</span>` : ''}
@@ -10187,7 +10189,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             row.className = 'td-file-row';
             row.innerHTML = `
                 <div class="d-flex flex-column min-w-0">
-                    <a href="../../${escapeHtml(f.path || '')}" target="_blank" class="td-file-link">
+                    <a href="${APP_BASE_URL}/${escapeHtml(f.path || '')}" target="_blank" class="td-file-link">
                         <i class="fa-regular fa-file me-1"></i> ${escapeHtml(f.name || 'File')}
                     </a>
                     ${f.uploaded_at ? `<span class="td-file-meta">${escapeHtml(f.uploaded_at)}</span>` : ''}
@@ -10249,7 +10251,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             card.className = 'docs-file-card';
             card.innerHTML = `
                 <div class="docs-file-info">
-                    <a href="../../${escapeHtml(doc.file_path || '')}" target="_blank" class="td-file-link">
+                    <a href="${APP_BASE_URL}/${escapeHtml(doc.file_path || '')}" target="_blank" class="td-file-link">
                         <i class="fa-regular fa-file me-1"></i> ${escapeHtml(doc.file_name || 'File')}
                     </a>
                     ${metaLine ? `<span class="docs-file-folder-tag">${escapeHtml(metaLine)}</span>` : ''}
@@ -10287,7 +10289,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('action', 'create_patient_doc_folder');
         fd.append('folder_name', folderName);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -10455,7 +10457,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         }
         Array.from(fileIn.files).forEach(file => fd.append('files[]', file));
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -10501,7 +10503,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('entry_index', ctx.entryIndex);
         fd.append('file_index', fileIndex);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -10525,7 +10527,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('action', 'delete_patient_doc_file');
         fd.append('doc_id', docId);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -10710,7 +10712,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('payment_additional_info', (document.getElementById('editInvAdditionalInfo')?.value || '').trim());
         fd.append('notes', (document.getElementById('editInvNotesInput')?.value || '').trim());
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -10743,7 +10745,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('action', 'delete_patient_invoice_receipt');
         fd.append('invoice_id', invoiceId);
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -10929,7 +10931,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         fd.append('payment_additional_info', receiveOn ? ((document.getElementById('billPaymentAdditionalInfo')?.value || '').trim()) : '');
         fd.append('payment_notes', (document.getElementById('billPaymentNotes')?.value || '').trim());
 
-        fetch('view.php?id=<?php echo $id; ?>', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
                 method: 'POST',
                 body: fd
             })
@@ -11147,7 +11149,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             cleanup();
             showToast('Unable to load receipt for printing.', 'error');
         };
-        frame.src = '../../modules/billing/print.php?id=' + encodeURIComponent(invoiceId);
+        frame.src = <?php echo json_encode(BASE_URL . '/billing/print?id='); ?> + encodeURIComponent(invoiceId);
         document.body.appendChild(frame);
     }
 

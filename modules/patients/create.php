@@ -14,7 +14,7 @@ if ($isEditMode) {
     $res = mysqli_query($conn, "SELECT * FROM patients WHERE id = $id LIMIT 1");
     if (!$res || mysqli_num_rows($res) === 0) {
         set_flash('danger', "Patient not found.");
-        header("Location: index.php");
+        header("Location: " . BASE_URL . "/patients");
         exit();
     }
     $patient = mysqli_fetch_assoc($res);
@@ -22,7 +22,7 @@ if ($isEditMode) {
     $recDate = !empty($patient['registered_at']) ? substr($patient['registered_at'], 0, 10) : date('Y-m-d');
     if (!has_permission('patient', 'edit', $recDate)) {
         set_flash('danger', "You do not have permission to edit this patient record!");
-        header("Location: index.php");
+        header("Location: " . BASE_URL . "/patients");
         exit();
     }
 
@@ -44,7 +44,7 @@ if ($isEditMode) {
 } else {
     if (!has_permission('patient', 'entry')) {
         set_flash('danger', "You do not have permission to add patients!");
-        header("Location: index.php");
+        header("Location: " . BASE_URL . "/patients");
         exit();
     }
 }
@@ -215,11 +215,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (mysqli_query($conn, $sql)) {
                 if ($isEditMode) {
                     set_flash('success', "Patient <strong>$fullName</strong> updated successfully!");
-                    header("Location: view.php?id=" . $id);
+                    header("Location: " . BASE_URL . "/patients/view?id=" . $id);
                 } else {
                     $insertedId = mysqli_insert_id($conn);
                     set_flash('success', "Patient <strong>$fullName</strong> ($patient_code) registered successfully!");
-                    $redirectUrl = "view.php?id=" . $insertedId;
+                    $redirectUrl = BASE_URL . "/patients/view?id=" . $insertedId;
                     if (!empty($phone)) {
                         $redirectUrl .= "&welcome_wa=1";
                     }
@@ -345,7 +345,7 @@ require_once __DIR__ . '/../../includes/header.php';
 <div class="patient-form-container bg-white p-3">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h4 class="operatory-title mb-0"><?= $isEditMode ? "Edit Patient" : "New Patient Registration" ?></h4>
-        <a href="index.php" class="btn btn-outline-secondary btn-sm">
+        <a href="<?php echo BASE_URL; ?>/patients" class="btn btn-outline-secondary btn-sm">
             <i class="fa-solid fa-arrow-left me-1"></i> Back
         </a>
     </div>
@@ -359,7 +359,7 @@ require_once __DIR__ . '/../../includes/header.php';
         <div class="alert alert-danger py-2 small mb-3"><?php echo htmlspecialchars($error); ?></div>
     <?php endif; ?>
 
-    <form method="POST" action="edit.php?id=<?php echo $id; ?>" id="multiStepPatientForm" enctype="multipart/form-data">
+    <form method="POST" action="<?php echo $isEditMode ? BASE_URL . '/patients/edit?id=' . $id : BASE_URL . '/patients/create'; ?>" id="multiStepPatientForm" enctype="multipart/form-data">
         <input type="hidden" name="patient_id" value="<?php echo $id; ?>">
 
         <!-- ================= 1. STEP: BASIC INFO ================= -->
@@ -834,7 +834,7 @@ require_once __DIR__ . '/../../includes/header.php';
             <div class="form-footer-actions justify-content-between">
                 <button type="button" class="btn-step-prev" onclick="goToStep('basic')"><i class="fa-solid fa-arrow-left"></i> Previous</button>
                 <div class="d-flex align-items-center gap-3">
-                    <a href="index.php" class="btn-form-cancel">CANCEL</a>
+                    <a href="<?php echo BASE_URL; ?>/patients" class="btn-form-cancel">CANCEL</a>
                     <button type="submit" class="btn-form-save"><i class="fa-solid fa-floppy-disk"></i> SAVE</button>
                 </div>
             </div>
@@ -1706,7 +1706,7 @@ require_once __DIR__ . '/../../includes/header.php';
             return;
         }
 
-        fetch(`check_unique.php?type=${encodeURIComponent(type)}&value=${encodeURIComponent(val)}&exclude_id=<?php echo $id; ?>`)
+        fetch(`<?php echo BASE_URL; ?>/patients/check-unique?type=${encodeURIComponent(type)}&value=${encodeURIComponent(val)}&exclude_id=<?php echo $id; ?>`)
             .then(res => res.json())
             .then(data => {
                 if (data.exists) {

@@ -5,7 +5,7 @@ require_once __DIR__ . '/config/db.php';
 $error = '';
 
 if (isset($_SESSION['user_id'])) {
-    header("Location: " . BASE_URL . "/index.php");
+    header("Location: " . BASE_URL . "/dashboard");
     exit();
 }
 
@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
-                header("Location: " . BASE_URL . "/index.php");
+                header("Location: " . BASE_URL . "/dashboard");
                 exit();
             } else {
                 $error = "Invalid password. Please check your credentials.";

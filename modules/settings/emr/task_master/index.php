@@ -61,7 +61,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openTaskModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/emr/task_master/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/task-master/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.task-master-table-box', 'Task_Master_List.pdf', 'Task Master List')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -214,7 +214,7 @@ document.getElementById('taskMasterForm').addEventListener('submit', function(e)
 
     const formData = new FormData(this);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/task_master/store.php', {
+    fetch('<?php echo BASE_URL; ?>/task-master/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -253,7 +253,7 @@ function deleteTask(id, name) {
     formData.append('form_action', 'delete_task');
     formData.append('task_id', id);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/task_master/store.php', {
+    fetch('<?php echo BASE_URL; ?>/task-master/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'

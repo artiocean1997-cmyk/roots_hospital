@@ -58,7 +58,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openOperatoryModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/practice/operatory/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/operatory/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.operatory-table-box', 'Operatory_List.pdf', 'Operatory List')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -149,7 +149,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="modal-close-icon" onclick="closeOperatoryModal()"><i class="fa-solid fa-xmark"></i></button>
         </div>
 
-        <form method="POST" action="index.php" id="operatoryForm">
+        <form method="POST" action="<?php echo BASE_URL; ?>/operatory" id="operatoryForm">
             <input type="hidden" name="form_action" id="op_form_action" value="create_operatory">
             <input type="hidden" name="operatory_id" id="op_operatory_id" value="">
 
@@ -218,7 +218,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
 
         const formData = new FormData(this);
 
-        fetch('<?php echo BASE_URL; ?>/modules/settings/practice/operatory/store.php', {
+        fetch('<?php echo BASE_URL; ?>/operatory/store.php', {
                 method: 'POST',
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest'
@@ -258,7 +258,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
         formData.append('form_action', 'delete_operatory');
         formData.append('operatory_id', id);
 
-        fetch('<?php echo BASE_URL; ?>/modules/settings/practice/operatory/store.php', {
+        fetch('<?php echo BASE_URL; ?>/operatory/store.php', {
                 method: 'POST',
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest'

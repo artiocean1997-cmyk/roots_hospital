@@ -51,7 +51,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openSittingModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/emr/sitting_note_template/export.php?type=excel" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/sitting-note-template/export.php?type=excel" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.sitting-note-table-box', 'Sitting_Note_Template_List.pdf', 'Sitting Note Template List')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -222,7 +222,7 @@ document.getElementById('sittingForm').addEventListener('submit', function(e) {
 
     const formData = new FormData(this);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/sitting_note_template/store.php', {
+    fetch('<?php echo BASE_URL; ?>/sitting-note-template/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -261,7 +261,7 @@ function deleteSittingTemplate(id, name) {
     formData.append('form_action', 'delete_template');
     formData.append('template_id', id);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/sitting_note_template/store.php', {
+    fetch('<?php echo BASE_URL; ?>/sitting-note-template/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'

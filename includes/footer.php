@@ -123,7 +123,7 @@
         formData.append('id', id);
         formData.append('status', newStatus);
 
-        fetch(`${baseUrl}/modules/common/toggle_status.php`, {
+        fetch(`${baseUrl}/api/toggle-status`, {
             method: 'POST',
             body: formData
         })
@@ -286,7 +286,7 @@
                 fd.append('table', tableName);
                 fd.append('name', val);
 
-                fetch(`${appBaseUrl}/modules/common/quick_add_master.php`, {
+                fetch(`${appBaseUrl}/api/quick-add-master`, {
                     method: 'POST',
                     body: fd
                 })
@@ -563,14 +563,14 @@
                 }
                 debounceTimer = setTimeout(async () => {
                     try {
-                        const res = await fetch(`${baseUrl}/modules/patients/ajax_search.php?q=${encodeURIComponent(q)}`);
+                        const res = await fetch(`${baseUrl}/patients/ajax-search?q=${encodeURIComponent(q)}`);
                         const data = await res.json();
                         if (!Array.isArray(data) || data.length === 0) {
                             resultsBox.innerHTML = '<div class="dropdown-item-text text-muted small py-2">No patients found</div>';
                         } else {
                             resultsBox.innerHTML = data.map(p => {
                                 const meta = [p.patient_code, p.phone].filter(Boolean).join(' • ');
-                                return `<a href="${baseUrl}/modules/patients/view.php?id=${p.id}" class="dropdown-item py-2 border-bottom">
+                                return `<a href="${baseUrl}/patients/view?id=${p.id}" class="dropdown-item py-2 border-bottom">
                                     <div class="fw-semibold small text-dark">${escapeHtml(p.name)}</div>
                                     ${meta ? `<div class="text-muted small">${escapeHtml(meta)}</div>` : ''}
                                 </a>`;

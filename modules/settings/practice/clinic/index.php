@@ -227,7 +227,7 @@ $statesList = [
 
             <!-- Bottom Actions: CANCEL and SAVE (Matching Admin Submodules Standard) -->
             <div class="d-flex align-items-center justify-content-end gap-3 pt-4 border-top mt-4">
-                <a href="<?php echo BASE_URL; ?>/modules/settings/index.php" class="btn-form-cancel">CANCEL</a>
+                <a href="<?php echo BASE_URL; ?>/clinic" class="btn-form-cancel">CANCEL</a>
                 <button type="submit" class="btn-form-save">SAVE</button>
             </div>
         </form>

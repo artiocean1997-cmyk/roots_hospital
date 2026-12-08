@@ -15,14 +15,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
             if ($chkApt && $aptRow = mysqli_fetch_assoc($chkApt)) {
                 if (!has_permission('appointment', 'delete', $aptRow['appointment_date'], $aptRow['doctor_id'])) {
                     set_flash('danger', "You do not have permission to delete this appointment!");
-                    header("Location: index.php?date=" . clean_input($conn, $_POST['appointment_date'] ?? date('Y-m-d')));
+                    header("Location: " . BASE_URL . "/calendar?date=" . clean_input($conn, $_POST['appointment_date'] ?? date('Y-m-d')));
                     exit();
                 }
             }
             mysqli_query($conn, "DELETE FROM appointments WHERE id = $delId");
             set_flash('success', "Appointment deleted successfully!");
         }
-        header("Location: index.php?date=" . clean_input($conn, $_POST['appointment_date'] ?? date('Y-m-d')));
+        header("Location: " . BASE_URL . "/calendar?date=" . clean_input($conn, $_POST['appointment_date'] ?? date('Y-m-d')));
         exit();
     }
 
@@ -99,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
 
         if ($bookedVisits > 0) {
             set_flash('success', "Appointment Series '$seriesName' with $bookedVisits visit(s) scheduled successfully!");
-            header("Location: index.php?date=" . $start_date);
+            header("Location: " . BASE_URL . "/calendar?date=" . $start_date);
             exit();
         }
     } elseif ($apt_mode === 'group') {
@@ -130,7 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
 
         if ($bookedCount > 0) {
             set_flash('success', "$bookedCount Group Appointments booked successfully!");
-            header("Location: index.php?date=" . $group_date);
+            header("Location: " . BASE_URL . "/calendar?date=" . $group_date);
             exit();
         }
     } elseif ($apt_mode === 'task') {
@@ -162,7 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                                            VALUES ('$task_name', $project_id, $assigned_to, $pIdSql, '$task_date', '$start_time', '$end_time', $is_all_day, $disallow_appointments, $due_date, $due_time, '$status', '$notes')");
             if ($insTask) {
                 set_flash('success', "Task '$task_name' created successfully!");
-                header("Location: index.php?date=" . $task_date);
+                header("Location: " . BASE_URL . "/calendar?date=" . $task_date);
                 exit();
             }
         }
@@ -203,7 +203,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
             $currentTimeStr = date('H:i');
             if ($appointment_date < $currentDateStr || ($appointment_date === $currentDateStr && $start_time < $currentTimeStr)) {
                 set_flash('error', "Cannot book appointment in past time! Please select current or future time.");
-                header("Location: index.php?date=" . $appointment_date);
+                header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date);
                 exit();
             }
 
@@ -217,7 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                 $wh = mysqli_fetch_assoc($docWhQ);
                 if (empty($wh['is_working'])) {
                     set_flash('error', "The selected doctor does not work on $dayOfWeek!");
-                    header("Location: index.php?date=" . $appointment_date);
+                    header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date);
                     exit();
                 }
 
@@ -232,7 +232,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
 
                 if (!$inShift1 && !$inShift2) {
                     set_flash('error', "Selected time ($start_time) is outside doctor's working shifts ($shift1Start-$shift1End, $shift2Start-$shift2End)!");
-                    header("Location: index.php?date=" . $appointment_date);
+                    header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date);
                     exit();
                 }
             }
@@ -256,7 +256,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                 $cPatient = htmlspecialchars($conflict['patient_name'] ?? 'another patient');
                 $cTime = date('h:i A', strtotime($conflict['start_time']));
                 set_flash('error', "Cannot book appointment! An appointment is already scheduled at $cTime with $cPatient on this date.");
-                header("Location: index.php?date=" . $appointment_date);
+                header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date);
                 exit();
             }
 
@@ -266,7 +266,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                 if ($chkApt && $aptRow = mysqli_fetch_assoc($chkApt)) {
                     if (!has_permission('appointment', 'edit', $aptRow['appointment_date'], $aptRow['doctor_id'])) {
                         set_flash('danger', "You do not have permission to edit this appointment!");
-                        header("Location: index.php?date=" . $appointment_date);
+                        header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date);
                         exit();
                     }
                 }
@@ -283,14 +283,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                                             WHERE id = $editAptId");
                 if ($upd) {
                     set_flash('success', "Appointment updated successfully!");
-                    header("Location: index.php?date=" . $appointment_date . "&new_apt_id=" . $editAptId . "&is_rescheduled=1");
+                    header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date . "&new_apt_id=" . $editAptId . "&is_rescheduled=1");
                     exit();
                 }
             } else {
                 // Check entry permission
                 if (!has_permission('appointment', 'entry', $appointment_date, $doctor_id)) {
                     set_flash('danger', "You do not have permission to book an appointment!");
-                    header("Location: index.php?date=" . $appointment_date);
+                    header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date);
                     exit();
                 }
 
@@ -299,7 +299,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                 if ($ins) {
                     $newAptId = mysqli_insert_id($conn);
                     set_flash('success', "Appointment booked successfully!");
-                    header("Location: index.php?date=" . $appointment_date . "&new_apt_id=" . $newAptId);
+                    header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date . "&new_apt_id=" . $newAptId);
                     exit();
                 }
             }
@@ -374,7 +374,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     exit();
                 }
                 set_flash('danger', "You do not have permission to update this appointment!");
-                header("Location: index.php?date=" . clean_input($conn, $_POST['redirect_date'] ?? date('Y-m-d')));
+                header("Location: " . BASE_URL . "/calendar?date=" . clean_input($conn, $_POST['redirect_date'] ?? date('Y-m-d')));
                 exit();
             }
         }
@@ -386,7 +386,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             exit();
         }
         set_flash('success', "Appointment status updated to $newStatus!");
-        header("Location: index.php?date=" . clean_input($conn, $_POST['redirect_date'] ?? date('Y-m-d')));
+        header("Location: " . BASE_URL . "/calendar?date=" . clean_input($conn, $_POST['redirect_date'] ?? date('Y-m-d')));
         exit();
     }
 }
@@ -747,10 +747,10 @@ foreach ($todayAppointmentsList as $item) {
         <!-- Calendar Sub-toolbar -->
         <div class="calendar-toolbar">
             <div class="calendar-nav-controls">
-                <a href="index.php?view=<?php echo $view; ?>&date=<?php echo $prevDate; ?>" class="calendar-arrow-btn" title="Previous">
+                <a href="<?php echo BASE_URL; ?>/calendar?view=<?php echo $view; ?>&date=<?php echo $prevDate; ?>" class="calendar-arrow-btn" title="Previous">
                     <i class="fa-solid fa-chevron-left"></i>
                 </a>
-                <a href="index.php?view=<?php echo $view; ?>&date=<?php echo $nextDate; ?>" class="calendar-arrow-btn" title="Next">
+                <a href="<?php echo BASE_URL; ?>/calendar?view=<?php echo $view; ?>&date=<?php echo $nextDate; ?>" class="calendar-arrow-btn" title="Next">
                     <i class="fa-solid fa-chevron-right"></i>
                 </a>
                 <span class="calendar-date-display">
@@ -760,12 +760,12 @@ foreach ($todayAppointmentsList as $item) {
 
             <!-- View switchers -->
             <div class="calendar-view-buttons">
-                <a href="index.php?view=day&date=<?php echo date('Y-m-d'); ?>" class="cal-view-btn <?php echo ($view === 'day' && $selectedDate === date('Y-m-d')) ? 'active fw-bold' : ''; ?>">Today</a>
-                <a href="index.php?view=day&date=<?php echo $selectedDate; ?>" class="cal-view-btn <?php echo ($view === 'day' && $selectedDate !== date('Y-m-d')) ? 'active' : ''; ?>">Day</a>
-                <a href="index.php?view=week&date=<?php echo $selectedDate; ?>" class="cal-view-btn <?php echo ($view === 'week') ? 'active' : ''; ?>">Week</a>
-                <a href="index.php?view=month&date=<?php echo $selectedDate; ?>" class="cal-view-btn <?php echo ($view === 'month') ? 'active' : ''; ?>">Month</a>
-                <a href="index.php?view=schedule&date=<?php echo $selectedDate; ?>" class="cal-view-btn <?php echo ($view === 'schedule') ? 'active' : ''; ?>">Schedule</a>
-                <a href="index.php?view=doctor&date=<?php echo $selectedDate; ?>" class="cal-view-btn <?php echo ($view === 'doctor') ? 'active' : ''; ?>">Doctor / Operatory</a>
+                <a href="<?php echo BASE_URL; ?>/calendar?view=day&date=<?php echo date('Y-m-d'); ?>" class="cal-view-btn <?php echo ($view === 'day' && $selectedDate === date('Y-m-d')) ? 'active fw-bold' : ''; ?>">Today</a>
+                <a href="<?php echo BASE_URL; ?>/calendar?view=day&date=<?php echo $selectedDate; ?>" class="cal-view-btn <?php echo ($view === 'day' && $selectedDate !== date('Y-m-d')) ? 'active' : ''; ?>">Day</a>
+                <a href="<?php echo BASE_URL; ?>/calendar?view=week&date=<?php echo $selectedDate; ?>" class="cal-view-btn <?php echo ($view === 'week') ? 'active' : ''; ?>">Week</a>
+                <a href="<?php echo BASE_URL; ?>/calendar?view=month&date=<?php echo $selectedDate; ?>" class="cal-view-btn <?php echo ($view === 'month') ? 'active' : ''; ?>">Month</a>
+                <a href="<?php echo BASE_URL; ?>/calendar?view=schedule&date=<?php echo $selectedDate; ?>" class="cal-view-btn <?php echo ($view === 'schedule') ? 'active' : ''; ?>">Schedule</a>
+                <a href="<?php echo BASE_URL; ?>/calendar?view=doctor&date=<?php echo $selectedDate; ?>" class="cal-view-btn <?php echo ($view === 'doctor') ? 'active' : ''; ?>">Doctor / Operatory</a>
                 <!-- Open Quick Appointment Modal Button -->
                 <?php if (has_permission('appointment', 'entry')): ?>
                 <button type="button" class="btn-step-next ms-2" onclick="openAptModal('<?php echo ($selectedDate >= date('Y-m-d')) ? $selectedDate : date('Y-m-d'); ?>', '<?php echo date('H:i'); ?>')">
@@ -1009,11 +1009,11 @@ foreach ($todayAppointmentsList as $item) {
         <div class="cal-panel-header">
             <i class="fa-solid fa-chevron-right text-muted small"></i>
             <div class="cal-panel-title-nav">
-                <a href="index.php?view=<?php echo $view; ?>&date=<?php echo date('Y-m-d', strtotime('-1 day', $timestamp)); ?>" class="text-secondary text-decoration-none">
+                <a href="<?php echo BASE_URL; ?>/calendar?view=<?php echo $view; ?>&date=<?php echo date('Y-m-d', strtotime('-1 day', $timestamp)); ?>" class="text-secondary text-decoration-none">
                     <i class="fa-solid fa-chevron-left small"></i>
                 </a>
                 <span>Today</span>
-                <a href="index.php?view=<?php echo $view; ?>&date=<?php echo date('Y-m-d', strtotime('+1 day', $timestamp)); ?>" class="text-secondary text-decoration-none">
+                <a href="<?php echo BASE_URL; ?>/calendar?view=<?php echo $view; ?>&date=<?php echo date('Y-m-d', strtotime('+1 day', $timestamp)); ?>" class="text-secondary text-decoration-none">
                     <i class="fa-solid fa-chevron-right small"></i>
                 </a>
             </div>
@@ -1033,7 +1033,7 @@ foreach ($todayAppointmentsList as $item) {
             <span class="cal-status-btn cal-stat-eng" title="Engaged">Eng<br><?php echo $engagedCount; ?></span>
             <span class="cal-status-btn cal-stat-out" title="Out / Completed">Out<br><?php echo $outCount; ?></span>
             <span class="cal-status-btn cal-stat-canc" title="Cancelled">Canc<br><?php echo $cancelledCount; ?></span>
-            <a href="index.php?view=<?php echo $view; ?>&date=<?php echo $selectedDate; ?>" class="text-muted text-decoration-none ms-1" title="Refresh">
+            <a href="<?php echo BASE_URL; ?>/calendar?view=<?php echo $view; ?>&date=<?php echo $selectedDate; ?>" class="text-muted text-decoration-none ms-1" title="Refresh">
                 <i class="fa-solid fa-rotate-right"></i>
             </a>
         </div>
@@ -1171,7 +1171,7 @@ foreach ($todayAppointmentsList as $item) {
 
         <!-- Modal Form Body -->
         <div class="apt-modal-body-scroll">
-            <form method="POST" action="index.php" id="quickAppointmentForm" onsubmit="return validateAppointmentForm(event)">
+            <form method="POST" action="<?php echo BASE_URL; ?>/calendar" id="quickAppointmentForm" onsubmit="return validateAppointmentForm(event)">
                 <input type="hidden" name="action" id="modal_form_action" value="quick_appointment">
                 <input type="hidden" name="edit_appointment_id" id="modal_edit_apt_id" value="">
                 <input type="hidden" name="apt_mode" id="modal_apt_mode" value="single">
@@ -1234,7 +1234,7 @@ foreach ($todayAppointmentsList as $item) {
                                 </div>
                             </div>
                             <div class="col-md-2">
-                                <a href="../patients/create.php" target="_blank" class="btn-patient-new-inline w-100 justify-content-center">
+                                <a href="<?php echo BASE_URL; ?>/patients/create" target="_blank" class="btn-patient-new-inline w-100 justify-content-center">
                                     <i class="fa-solid fa-user-plus small"></i> + New
                                 </a>
                             </div>
@@ -2021,6 +2021,8 @@ foreach ($todayAppointmentsList as $item) {
 
 <!-- Modal Control Scripts -->
 <script>
+const CALENDAR_URL = <?php echo json_encode(BASE_URL . '/calendar'); ?>;
+
 // Doctor Working Hours Map passed from server
 const doctorWorkingHoursMap = <?php echo json_encode($doctorWorkingHoursMap); ?>;
 
@@ -2408,7 +2410,7 @@ function deleteCurrentAppointment() {
 
     const form = document.createElement('form');
     form.method = 'POST';
-    form.action = 'index.php';
+    form.action = CALENDAR_URL;
 
     const actInput = document.createElement('input');
     actInput.type = 'hidden';
@@ -2996,7 +2998,7 @@ function validateAppointmentForm(e) {
         const excludeId = editIdInput ? editIdInput.value : 0;
 
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', 'index.php', false); // synchronous check to immediately prevent submission
+        xhr.open('POST', CALENDAR_URL, false); // synchronous check to immediately prevent submission
         xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
         const payload = `action=check_slot_conflict&date=${encodeURIComponent(aptDate.value)}&start_time=${encodeURIComponent(aptTime.value)}&duration_min=${encodeURIComponent(durMin)}&doctor_id=${encodeURIComponent(docId)}&chair_no=${encodeURIComponent(chairNo)}&exclude_id=${encodeURIComponent(excludeId)}`;
         xhr.send(payload);
@@ -3370,7 +3372,7 @@ function showAppointmentPopover(event, apt) {
                     <i class="fa-regular fa-credit-card"></i>
                 </div>
             </div>
-            <a href="../billing/index.php?patient_id=${encodeURIComponent(apt.patient_id || '')}" class="apt-popover-bill-link">Bill & Collect</a>
+            <a href="<?php echo BASE_URL; ?>/billing?patient_id=${encodeURIComponent(apt.patient_id || '')}" class="apt-popover-bill-link">Bill & Collect</a>
         </div>
 
         <div class="apt-popover-doctor-card">
@@ -3514,7 +3516,7 @@ function updateAppointmentStatusAjax(aptId, newStatus, callback) {
     formData.append('appointment_id', aptId);
     formData.append('new_status', newStatus);
 
-    fetch('index.php', {
+    fetch(CALENDAR_URL, {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'

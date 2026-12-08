@@ -39,7 +39,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openHolidayModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/practice/holiday/export.php?type=excel" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/holiday/export.php?type=excel" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.holiday-table-box', 'Holiday_List.pdf', 'Holiday List')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -228,7 +228,7 @@ document.getElementById('holidayForm').addEventListener('submit', function(e) {
 
     const formData = new FormData(this);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/practice/holiday/store.php', {
+    fetch('<?php echo BASE_URL; ?>/holiday/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -267,7 +267,7 @@ function deleteHoliday(id, reason) {
     formData.append('form_action', 'delete_holiday');
     formData.append('holiday_id', id);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/practice/holiday/store.php', {
+    fetch('<?php echo BASE_URL; ?>/holiday/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'

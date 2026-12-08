@@ -101,7 +101,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openTreatmentModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/emr/treatment/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>&search=<?php echo urlencode($search); ?>" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/treatment/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>&search=<?php echo urlencode($search); ?>" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.treatment-table-box', 'Treatment_List.pdf', 'Treatment List')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -461,7 +461,7 @@ document.getElementById('treatmentForm').addEventListener('submit', function(e) 
 
     const formData = new FormData(this);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/treatment/store.php', {
+    fetch('<?php echo BASE_URL; ?>/treatment/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -500,7 +500,7 @@ function deleteTreatment(id, name) {
     formData.append('form_action', 'delete_treatment');
     formData.append('treatment_id', id);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/treatment/store.php', {
+    fetch('<?php echo BASE_URL; ?>/treatment/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'

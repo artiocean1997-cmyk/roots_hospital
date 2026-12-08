@@ -59,7 +59,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openProjectModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/practice/project/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/project/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.project-table-box', 'Project_List.pdf', 'Project List')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -226,7 +226,7 @@ document.getElementById('projectForm').addEventListener('submit', function(e) {
 
     const formData = new FormData(this);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/practice/project/store.php', {
+    fetch('<?php echo BASE_URL; ?>/project/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -265,7 +265,7 @@ function deleteProject(id, name) {
     formData.append('form_action', 'delete_project');
     formData.append('project_id', id);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/practice/project/store.php', {
+    fetch('<?php echo BASE_URL; ?>/project/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'

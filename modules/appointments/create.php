@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (mysqli_query($conn, $sql)) {
             $newAptId = mysqli_insert_id($conn);
             set_flash('success', "Appointment scheduled successfully for " . date('d M Y', strtotime($appointment_date)) . "!");
-            header("Location: index.php?date=" . $appointment_date . "&new_apt_id=" . $newAptId);
+            header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date . "&new_apt_id=" . $newAptId);
             exit();
         } else {
             $error = "Database Error: " . mysqli_error($conn);
@@ -79,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h4 class="fw-bold mb-1 text-dark">Book Clinic Appointment</h4>
         <p class="text-muted small mb-0">Assign doctor, timing slot, dental chair and purpose of visit.</p>
     </div>
-    <a href="index.php" class="btn btn-outline-secondary">
+    <a href="<?php echo BASE_URL; ?>/calendar" class="btn btn-outline-secondary">
         <i class="fa-solid fa-arrow-left me-1"></i> Back to Schedule
     </a>
 </div>
@@ -107,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <?php endwhile; ?>
                             <?php endif; ?>
                         </select>
-                        <div class="form-text small">New patient? <a href="../patients/create.php">Register Patient first</a></div>
+                        <div class="form-text small">New patient? <a href="<?php echo BASE_URL; ?>/patients/create">Register Patient first</a></div>
                     </div>
 
                     <div class="col-md-6">

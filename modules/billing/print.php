@@ -182,7 +182,7 @@ if (!preg_match('/^#[0-9a-fA-F]{6}$/', $clinicSecondaryColor)) {
         <button onclick="window.print()" class="btn btn-primary px-4 py-2 fw-semibold">
             <i class="fa-solid fa-print me-2"></i> Print Invoice
         </button>
-        <a href="index.php" class="btn btn-outline-secondary px-3 py-2 ms-2">Back to Invoices</a>
+        <a href="<?php echo BASE_URL; ?>/billing" class="btn btn-outline-secondary px-3 py-2 ms-2">Back to Invoices</a>
     </div>
 
     <div class="invoice-card">

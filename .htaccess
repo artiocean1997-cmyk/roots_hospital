@@ -9,19 +9,22 @@
     # Friendly URL for Holiday Module
     RewriteRule ^holiday/?$ modules/settings/practice/holiday/index.php [L,QSA]
     RewriteRule ^holiday/store\.php$ modules/settings/practice/holiday/store.php [L,QSA]
-
+    RewriteRule ^holiday/export\.php$ modules/settings/practice/holiday/export.php [L,QSA]
 
     # Friendly URL for Operatory Module
     RewriteRule ^operatory/?$ modules/settings/practice/operatory/index.php [L,QSA]
     RewriteRule ^operatory/store\.php$ modules/settings/practice/operatory/store.php [L,QSA]
+    RewriteRule ^operatory/export\.php$ modules/settings/practice/operatory/export.php [L,QSA]
 
     # Friendly URL for Appointment Series Template Module
     RewriteRule ^appointment-series/?$ modules/settings/practice/appointment_series/index.php [L,QSA]
     RewriteRule ^appointment-series/store\.php$ modules/settings/practice/appointment_series/store.php [L,QSA]
+    RewriteRule ^appointment-series/export\.php$ modules/settings/practice/appointment_series/export.php [L,QSA]
 
     # Friendly URL for Project Module
     RewriteRule ^project/?$ modules/settings/practice/project/index.php [L,QSA]
     RewriteRule ^project/store\.php$ modules/settings/practice/project/store.php [L,QSA]
+    RewriteRule ^project/export\.php$ modules/settings/practice/project/export.php [L,QSA]
 
     # Friendly URL for Owner & Doctor Module
     RewriteRule ^owner-doctor/?$ modules/settings/practice/owner_doctor/index.php [L,QSA]
@@ -37,46 +40,47 @@
     # Friendly URL for Clinical Notes Module
     RewriteRule ^clinical-notes/?$ modules/settings/emr/clinical_notes/index.php [L,QSA]
     RewriteRule ^clinical-notes/store\.php$ modules/settings/emr/clinical_notes/store.php [L,QSA]
+    RewriteRule ^clinical-notes/export\.php$ modules/settings/emr/clinical_notes/export.php [L,QSA]
 
     # Friendly URL for Treatment Category Module
     RewriteRule ^treatment-category/?$ modules/settings/emr/treatment_category/index.php [L,QSA]
     RewriteRule ^treatment-category/store\.php$ modules/settings/emr/treatment_category/store.php [L,QSA]
+    RewriteRule ^treatment-category/export\.php$ modules/settings/emr/treatment_category/export.php [L,QSA]
 
-    # Friendly URL for Treatment Module
+    # Friendly URL for Treatment Module (settings EMR master)
     RewriteRule ^treatment/?$ modules/settings/emr/treatment/index.php [L,QSA]
     RewriteRule ^treatment/store\.php$ modules/settings/emr/treatment/store.php [L,QSA]
-
+    RewriteRule ^treatment/export\.php$ modules/settings/emr/treatment/export.php [L,QSA]
 
     # Friendly URL for Sitting Note Template Module
     RewriteRule ^sitting-note-template/?$ modules/settings/emr/sitting_note_template/index.php [L,QSA]
     RewriteRule ^sitting-note-template/store\.php$ modules/settings/emr/sitting_note_template/store.php [L,QSA]
+    RewriteRule ^sitting-note-template/export\.php$ modules/settings/emr/sitting_note_template/export.php [L,QSA]
 
     # Friendly URL for Drug Category Module
     RewriteRule ^drug-category/?$ modules/settings/emr/drug_category/index.php [L,QSA]
     RewriteRule ^drug-category/store\.php$ modules/settings/emr/drug_category/store.php [L,QSA]
+    RewriteRule ^drug-category/export\.php$ modules/settings/emr/drug_category/export.php [L,QSA]
 
     # Friendly URL for Drug Master Module
     RewriteRule ^drug-master/?$ modules/settings/emr/drug_master/index.php [L,QSA]
     RewriteRule ^drug-master/store\.php$ modules/settings/emr/drug_master/store.php [L,QSA]
+    RewriteRule ^drug-master/export\.php$ modules/settings/emr/drug_master/export.php [L,QSA]
 
     # Friendly URL for Instructions Module
     RewriteRule ^instruction/?$ modules/settings/emr/instruction/index.php [L,QSA]
     RewriteRule ^instruction/store\.php$ modules/settings/emr/instruction/store.php [L,QSA]
+    RewriteRule ^instruction/export\.php$ modules/settings/emr/instruction/export.php [L,QSA]
 
     # Friendly URL for Prescription Template Module
     RewriteRule ^prescription-template/?$ modules/settings/emr/prescription_template/index.php [L,QSA]
     RewriteRule ^prescription-template/store\.php$ modules/settings/emr/prescription_template/store.php [L,QSA]
+    RewriteRule ^prescription-template/export\.php$ modules/settings/emr/prescription_template/export.php [L,QSA]
 
     # Friendly URL for Task Master Module
     RewriteRule ^task-master/?$ modules/settings/emr/task_master/index.php [L,QSA]
     RewriteRule ^task-master/store\.php$ modules/settings/emr/task_master/store.php [L,QSA]
-
-
-
-
-    # Friendly URL for Instructions Module
-    RewriteRule ^instructions/?$ modules/settings/emr/instructions/index.php [L,QSA]
-    RewriteRule ^instructions/store\.php$ modules/settings/emr/instructions/store.php [L,QSA]
+    RewriteRule ^task-master/export\.php$ modules/settings/emr/task_master/export.php [L,QSA]
 
     # Friendly URLs for Clinical Note Simple Master Modules
     RewriteRule ^surface/?$ modules/settings/emr/surface/index.php [L,QSA]
@@ -185,5 +189,47 @@
     # 9. User Role Settings
     RewriteRule ^user-role/?$ modules/settings/user_role/index.php [L,QSA]
     RewriteRule ^user-role/store\.php$ modules/settings/user_role/store.php [L,QSA]
+
+    # 10. Core Modules (Dashboard, Calendar/Appointments, Patients, Reports, Auth)
+    RewriteRule ^dashboard/?$ index.php [L,QSA]
+    RewriteRule ^login/?$ login.php [L,QSA]
+    RewriteRule ^logout/?$ logout.php [L,QSA]
+    RewriteRule ^admin/?$ modules/settings/index.php [L,QSA]
+
+    # Shared API helpers
+    RewriteRule ^api/toggle-status/?$ modules/common/toggle_status.php [L,QSA]
+    RewriteRule ^api/quick-add-master/?$ modules/common/quick_add_master.php [L,QSA]
+    RewriteRule ^api/update-profile/?$ modules/common/update_own_profile.php [L,QSA]
+    RewriteRule ^api/change-password/?$ modules/common/change_own_password.php [L,QSA]
+
+    RewriteRule ^appointments/?$ modules/appointments/index.php [L,QSA]
+    RewriteRule ^appointments/create/?$ modules/appointments/create.php [L,QSA]
+    RewriteRule ^appointments/edit/?$ modules/appointments/edit.php [L,QSA]
+    RewriteRule ^calendar/?$ modules/appointments/index.php [L,QSA]
+
+    RewriteRule ^patients/?$ modules/patients/index.php [L,QSA]
+    RewriteRule ^patients/create/?$ modules/patients/create.php [L,QSA]
+    RewriteRule ^patients/edit/?$ modules/patients/edit.php [L,QSA]
+    RewriteRule ^patients/view/?$ modules/patients/view.php [L,QSA]
+    RewriteRule ^patients/ajax-search/?$ modules/patients/ajax_search.php [L,QSA]
+    RewriteRule ^patients/check-unique/?$ modules/patients/check_unique.php [L,QSA]
+
+    RewriteRule ^billing/?$ modules/billing/index.php [L,QSA]
+    RewriteRule ^billing/create/?$ modules/billing/create.php [L,QSA]
+    RewriteRule ^billing/print/?$ modules/billing/print.php [L,QSA]
+
+    RewriteRule ^treatments/?$ modules/treatments/index.php [L,QSA]
+    RewriteRule ^treatments/create/?$ modules/treatments/create.php [L,QSA]
+    RewriteRule ^treatments/edit/?$ modules/treatments/edit.php [L,QSA]
+    RewriteRule ^treatments/chart/?$ modules/treatments/chart.php [L,QSA]
+
+    RewriteRule ^prescriptions/?$ modules/prescriptions/index.php [L,QSA]
+    RewriteRule ^prescriptions/create/?$ modules/prescriptions/create.php [L,QSA]
+    RewriteRule ^prescriptions/print/?$ modules/prescriptions/print.php [L,QSA]
+
+    RewriteRule ^inventory/?$ modules/inventory/index.php [L,QSA]
+
+    RewriteRule ^reports/?$ modules/reports/index.php [L,QSA]
+    RewriteRule ^referral-summary/?$ modules/reports/referral_summary.php [L,QSA]
 
 </IfModule>

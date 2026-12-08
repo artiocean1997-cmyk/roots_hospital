@@ -1,30 +1,11 @@
 <?php
 // C:\xampp\htdocs\roots_hospital\modules\patients\index.php
-$pageTitle = "Patients";
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../config/db.php';
+check_auth();
 
-if (($_SESSION['user_role'] ?? '') !== 'admin' && !has_permission('patient', 'view')) {
-    set_flash('danger', "You do not have permission to view patients!");
-    echo '<script>window.location.href = ' . json_encode(BASE_URL . '/index.php') . ';</script>';
-    exit();
-}
-
-$search = isset($_GET['search']) ? clean_input($conn, $_GET['search']) : '';
-$statusFilter = isset($_GET['status']) ? clean_input($conn, $_GET['status']) : (isset($_GET['tab']) ? ($_GET['tab'] === 'all' ? 'All' : ucfirst($_GET['tab'])) : 'Active');
-
-$where = "WHERE 1=1";
-if (!empty($search)) {
-    $where .= " AND (p.name LIKE '%$search%' OR p.phone LIKE '%$search%' OR p.patient_code LIKE '%$search%')";
-}
-
-if ($statusFilter === 'Active') {
-    $where .= " AND (p.is_active = 1 OR p.is_active IS NULL)";
-} elseif ($statusFilter === 'Inactive') {
-    $where .= " AND p.is_active = 0";
-}
-
-// Handle Patient Delete
+// Handle Patient Delete AJAX before any HTML output
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_patient') {
+    header('Content-Type: application/json');
     $delId = intval($_POST['patient_id'] ?? 0);
     if ($delId > 0) {
         $chkP = mysqli_query($conn, "SELECT registered_at FROM patients WHERE id = $delId LIMIT 1");
@@ -42,6 +23,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
         exit();
     }
+    echo json_encode(['status' => 'error', 'message' => 'Invalid patient id.']);
+    exit();
+}
+
+$pageTitle = "Patients";
+require_once __DIR__ . '/../../includes/header.php';
+
+if (($_SESSION['user_role'] ?? '') !== 'admin' && !has_permission('patient', 'view')) {
+    set_flash('danger', "You do not have permission to view patients!");
+    echo '<script>window.location.href = ' . json_encode(BASE_URL . '/dashboard') . ';</script>';
+    exit();
+}
+
+$search = isset($_GET['search']) ? clean_input($conn, $_GET['search']) : '';
+$statusFilter = isset($_GET['status']) ? clean_input($conn, $_GET['status']) : (isset($_GET['tab']) ? ($_GET['tab'] === 'all' ? 'All' : ucfirst($_GET['tab'])) : 'Active');
+
+$where = "WHERE 1=1";
+if (!empty($search)) {
+    $where .= " AND (p.name LIKE '%$search%' OR p.phone LIKE '%$search%' OR p.patient_code LIKE '%$search%')";
+}
+
+if ($statusFilter === 'Active') {
+    $where .= " AND (p.is_active = 1 OR p.is_active IS NULL)";
+} elseif ($statusFilter === 'Inactive') {
+    $where .= " AND p.is_active = 0";
 }
 
 // Fetch invoice balances; unbilled completed treatments are added below.
@@ -129,7 +135,7 @@ if (!empty($patientsList)) {
     <!-- Filter & Action Bar matching Owner & Doctor List standard design -->
     <div class="operatory-filter-bar">
         <!-- Left Filter: Status dropdown, View button, Reset button -->
-        <form method="GET" action="index.php" class="operatory-filter-left">
+        <form method="GET" action="<?php echo BASE_URL; ?>/patients" class="operatory-filter-left">
             <?php if (!empty($search)): ?>
                 <input type="hidden" name="search" value="<?php echo htmlspecialchars($search); ?>">
             <?php endif; ?>
@@ -142,13 +148,13 @@ if (!empty($patientsList)) {
                 </select>
             </div>
             <button type="submit" class="btn-operatory-view">View</button>
-            <a href="index.php" class="btn-operatory-reset">Reset</a>
+            <a href="<?php echo BASE_URL; ?>/patients" class="btn-operatory-reset">Reset</a>
         </form>
 
         <!-- Right Action Buttons: + New, Excel icon, PDF icon, Print icon -->
         <div class="operatory-filter-right">
             <?php if (has_permission('patient', 'entry')): ?>
-            <a href="create.php" class="btn-operatory-new text-decoration-none">
+            <a href="<?php echo BASE_URL; ?>/patients/create" class="btn-operatory-new text-decoration-none">
                 + New
             </a>
             <?php endif; ?>
@@ -208,7 +214,7 @@ if (!empty($patientsList)) {
                             </td>
                             <td>
                                 <?php if ($canViewP): ?>
-                                    <a href="view.php?id=<?php echo $p['id']; ?>" class="fw-bold text-navy text-decoration-none hover-underline">
+                                    <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo $p['id']; ?>" class="fw-bold text-navy text-decoration-none hover-underline">
                                         <?php echo htmlspecialchars($p['name']); ?>
                                     </a>
                                 <?php else: ?>
@@ -251,14 +257,14 @@ if (!empty($patientsList)) {
                                         ?>
                                         <?php if ($canViewP): ?>
                                         <li>
-                                            <a class="dropdown-item py-1" href="view.php?id=<?php echo $p['id']; ?>">
+                                            <a class="dropdown-item py-1" href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo $p['id']; ?>">
                                                 <i class="fa-regular fa-eye me-2 text-primary"></i> View
                                             </a>
                                         </li>
                                         <?php endif; ?>
                                         <?php if ($canEditP): ?>
                                         <li>
-                                            <a class="dropdown-item py-1" href="edit.php?id=<?php echo $p['id']; ?>">
+                                            <a class="dropdown-item py-1" href="<?php echo BASE_URL; ?>/patients/edit?id=<?php echo $p['id']; ?>">
                                                 <i class="fa-regular fa-pen-to-square me-2 text-primary"></i> Edit
                                             </a>
                                         </li>
@@ -283,7 +289,7 @@ if (!empty($patientsList)) {
                         <td colspan="10" class="text-center py-5 text-muted">
                             <i class="fa-regular fa-user fs-1 mb-2 text-secondary d-block"></i>
                             <div>No patients found.</div>
-                            <a href="create.php" class="btn btn-sm btn-primary mt-2">Add New Patient</a>
+                            <a href="<?php echo BASE_URL; ?>/patients/create" class="btn btn-sm btn-primary mt-2">Add New Patient</a>
                         </td>
                     </tr>
                 <?php endif; ?>
@@ -302,7 +308,7 @@ if (!empty($patientsList)) {
         formData.append('action', 'delete_patient');
         formData.append('patient_id', id);
 
-        fetch('index.php', {
+        fetch(<?php echo json_encode(BASE_URL . '/patients'); ?>, {
             method: 'POST',
             body: formData
         })

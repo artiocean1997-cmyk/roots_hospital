@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (mysqli_query($conn, $sql)) {
             $rxId = mysqli_insert_id($conn);
             set_flash('success', "Prescription issued successfully!");
-            header("Location: print.php?id=" . $rxId);
+            header("Location: " . BASE_URL . "/prescriptions/print?id=" . $rxId);
             exit();
         } else {
             $error = "Database Error: " . mysqli_error($conn);
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h4 class="fw-bold mb-1 text-dark">Write Prescription Slip (Rx)</h4>
         <p class="text-muted small mb-0">Record dental drug dosages, timings (1-0-1), food instructions and advice.</p>
     </div>
-    <a href="index.php" class="btn btn-outline-secondary">
+    <a href="<?php echo BASE_URL; ?>/prescriptions" class="btn btn-outline-secondary">
         <i class="fa-solid fa-arrow-left me-1"></i> Back to Rx List
     </a>
 </div>

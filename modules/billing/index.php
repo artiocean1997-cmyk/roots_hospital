@@ -22,7 +22,7 @@ $result = mysqli_query($conn, $sql);
         <h4 class="fw-bold mb-1 text-dark">Invoices & Patient Billing</h4>
         <p class="text-muted small mb-0">Manage dental invoices, receipts, payment modes (UPI, Cash, Card) and dues.</p>
     </div>
-    <a href="create.php" class="btn btn-primary">
+    <a href="<?php echo BASE_URL; ?>/billing/create" class="btn btn-primary">
         <i class="fa-solid fa-plus me-1"></i> Create New Invoice
     </a>
 </div>
@@ -30,10 +30,10 @@ $result = mysqli_query($conn, $sql);
 <!-- Tabs Filter -->
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div class="btn-group btn-group-sm">
-        <a href="index.php" class="btn btn-outline-primary <?php echo empty($filter_status) ? 'active' : ''; ?>">All Invoices</a>
-        <a href="index.php?status=Paid" class="btn btn-outline-primary <?php echo ($filter_status == 'Paid') ? 'active' : ''; ?>">Paid</a>
-        <a href="index.php?status=Partially Paid" class="btn btn-outline-primary <?php echo ($filter_status == 'Partially Paid') ? 'active' : ''; ?>">Partially Paid</a>
-        <a href="index.php?status=Unpaid" class="btn btn-outline-primary <?php echo ($filter_status == 'Unpaid') ? 'active' : ''; ?>">Unpaid (Dues)</a>
+        <a href="<?php echo BASE_URL; ?>/billing" class="btn btn-outline-primary <?php echo empty($filter_status) ? 'active' : ''; ?>">All Invoices</a>
+        <a href="<?php echo BASE_URL; ?>/billing?status=Paid" class="btn btn-outline-primary <?php echo ($filter_status == 'Paid') ? 'active' : ''; ?>">Paid</a>
+        <a href="<?php echo BASE_URL; ?>/billing?status=Partially Paid" class="btn btn-outline-primary <?php echo ($filter_status == 'Partially Paid') ? 'active' : ''; ?>">Partially Paid</a>
+        <a href="<?php echo BASE_URL; ?>/billing?status=Unpaid" class="btn btn-outline-primary <?php echo ($filter_status == 'Unpaid') ? 'active' : ''; ?>">Unpaid (Dues)</a>
     </div>
 </div>
 
@@ -65,7 +65,7 @@ $result = mysqli_query($conn, $sql);
                             </td>
                             <td>
                                 <div class="fw-bold text-dark">
-                                    <a href="../patients/view.php?id=<?php echo $row['patient_id']; ?>" class="text-dark text-decoration-none">
+                                    <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo $row['patient_id']; ?>" class="text-dark text-decoration-none">
                                         <?php echo htmlspecialchars($row['patient_name'] ?? 'Walk-in'); ?>
                                     </a>
                                 </div>
@@ -98,10 +98,10 @@ $result = mysqli_query($conn, $sql);
                             </td>
                             <td class="text-end">
                                 <div class="btn-group btn-group-sm">
-                                    <a href="print.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-outline-dark" title="Print Invoice Receipt">
+                                    <a href="<?php echo BASE_URL; ?>/billing/print?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-outline-dark" title="Print Invoice Receipt">
                                         <i class="fa-solid fa-print"></i>
                                     </a>
-                                    <a href="edit.php?id=<?php echo $row['id']; ?>" class="btn btn-outline-secondary" title="Receive Payment / Edit">
+                                    <a href="<?php echo BASE_URL; ?>/billing/print?id=<?php echo $row['id']; ?>" class="btn btn-outline-secondary" title="Receive Payment / Edit">
                                         <i class="fa-solid fa-indian-rupee-sign"></i> Pay
                                     </a>
                                 </div>

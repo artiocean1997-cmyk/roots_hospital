@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (mysqli_query($conn, $sql)) {
             set_flash('success', "Treatment <strong>$treatment_name</strong> planned successfully!");
-            header("Location: ../patients/view.php?id=" . $patient_id);
+            header("Location: " . BASE_URL . "/patients/view?id=" . $patient_id);
             exit();
         } else {
             $error = "Database Error: " . mysqli_error($conn);
@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h4 class="fw-bold mb-1 text-dark">Plan New Dental Treatment</h4>
         <p class="text-muted small mb-0">Record planned, ongoing or completed dental procedures.</p>
     </div>
-    <a href="index.php" class="btn btn-outline-secondary">
+    <a href="<?php echo BASE_URL; ?>/treatments" class="btn btn-outline-secondary">
         <i class="fa-solid fa-arrow-left me-1"></i> Back to Treatments
     </a>
 </div>
@@ -103,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <label class="form-label small fw-semibold text-muted">Tooth Number(s)</label>
                         <div class="input-group">
                             <input type="text" name="tooth_numbers" id="toothNumbers" class="form-control" placeholder="e.g. 16, 26 or Full Mouth">
-                            <a href="chart.php<?php echo $preset_patient_id ? '?patient_id='.$preset_patient_id : ''; ?>" class="btn btn-outline-info" title="Select using Dental Chart">
+                            <a href="<?php echo BASE_URL; ?>/treatments/chart<?php echo $preset_patient_id ? '?patient_id='.$preset_patient_id : ''; ?>" class="btn btn-outline-info" title="Select using Dental Chart">
                                 <i class="fa-solid fa-tooth"></i> Odontogram
                             </a>
                         </div>

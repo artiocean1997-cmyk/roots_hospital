@@ -5,7 +5,7 @@ function check_auth()
 {
     global $conn;
     if (!isset($_SESSION['user_id'])) {
-        header("Location: " . BASE_URL . "/login.php");
+        header("Location: " . BASE_URL . "/login");
         exit();
     }
 
@@ -18,7 +18,7 @@ function check_auth()
     if (!$authenticatedUser || strtolower($authenticatedUser['status'] ?? '') !== 'active') {
         session_unset();
         session_destroy();
-        header("Location: " . BASE_URL . "/login.php");
+        header("Location: " . BASE_URL . "/login");
         exit();
     }
     $_SESSION['user_name'] = $authenticatedUser['name'];
@@ -57,7 +57,7 @@ function check_admin()
 
     $uri = $_SERVER['REQUEST_URI'] ?? '';
     $allowed = false;
-    if (strpos($uri, '/modules/settings/index.php') !== false || preg_match('#/modules/settings/?(\?|$)#', $uri)) {
+    if (strpos($uri, '/modules/settings/index.php') !== false || preg_match('#/admin/?(\?|$)#', $uri) || preg_match('#/modules/settings/?(\?|$)#', $uri)) {
         $allowed = has_permission('admin', 'view') || has_permission('admin_dashboard', 'view');
     } elseif (strpos($uri, '/user-role') !== false || strpos($uri, '/user_role') !== false) {
         $allowed = false;
@@ -77,7 +77,7 @@ function check_admin()
 
     if (!$allowed) {
         set_flash('danger', "Access denied! Only administrators have access to clinic settings.");
-        $redirectUrl = BASE_URL . "/index.php";
+        $redirectUrl = BASE_URL . "/dashboard";
         if (!headers_sent()) {
             header("Location: " . $redirectUrl);
         } else {

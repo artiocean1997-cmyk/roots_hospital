@@ -180,7 +180,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="col-md-2 col-sm-6 d-flex gap-2">
                     <button type="submit" class="btn btn-primary btn-sm px-3">View</button>
-                    <a href="<?php echo BASE_URL; ?>/modules/reports/referral_summary.php" class="btn btn-secondary btn-sm px-3">Reset</a>
+                    <a href="<?php echo BASE_URL; ?>/referral-summary" class="btn btn-secondary btn-sm px-3">Reset</a>
                 </div>
             </div>
         </div>

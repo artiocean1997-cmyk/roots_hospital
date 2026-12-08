@@ -35,7 +35,7 @@ if (isset($_GET['update_stock']) && isset($_GET['id'])) {
     $itemId = intval($_GET['id']);
     $qtyChange = intval($_GET['update_stock']);
     mysqli_query($conn, "UPDATE inventory SET current_stock = GREATEST(0, current_stock + ($qtyChange)) WHERE id = $itemId");
-    header("Location: index.php");
+    header("Location: " . BASE_URL . "/inventory");
     exit();
 }
 
@@ -114,10 +114,10 @@ $inventoryRes = mysqli_query($conn, "SELECT * FROM inventory ORDER BY id DESC");
                             </td>
                             <td class="text-end">
                                 <div class="btn-group btn-group-sm">
-                                    <a href="index.php?id=<?php echo $row['id']; ?>&update_stock=-1" class="btn btn-outline-danger" title="Consume 1">
+                                    <a href="<?php echo BASE_URL; ?>/inventory?id=<?php echo $row['id']; ?>&update_stock=-1" class="btn btn-outline-danger" title="Consume 1">
                                         <i class="fa-solid fa-minus"></i>
                                     </a>
-                                    <a href="index.php?id=<?php echo $row['id']; ?>&update_stock=1" class="btn btn-outline-success" title="Restock 1">
+                                    <a href="<?php echo BASE_URL; ?>/inventory?id=<?php echo $row['id']; ?>&update_stock=1" class="btn btn-outline-success" title="Restock 1">
                                         <i class="fa-solid fa-plus"></i>
                                     </a>
                                 </div>

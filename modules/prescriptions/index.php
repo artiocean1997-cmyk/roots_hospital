@@ -16,7 +16,7 @@ $result = mysqli_query($conn, $sql);
         <h4 class="fw-bold mb-1 text-dark">Prescription Slips (Rx)</h4>
         <p class="text-muted small mb-0">Issue dental medicines, dosages, durations and clinical instructions.</p>
     </div>
-    <a href="create.php" class="btn btn-primary">
+    <a href="<?php echo BASE_URL; ?>/prescriptions/create" class="btn btn-primary">
         <i class="fa-solid fa-plus me-1"></i> Write New Prescription
     </a>
 </div>
@@ -44,7 +44,7 @@ $result = mysqli_query($conn, $sql);
                             </td>
                             <td>
                                 <div class="fw-bold text-dark">
-                                    <a href="../patients/view.php?id=<?php echo $row['patient_id']; ?>" class="text-dark text-decoration-none">
+                                    <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo $row['patient_id']; ?>" class="text-dark text-decoration-none">
                                         <?php echo htmlspecialchars($row['patient_name'] ?? 'Walk-in'); ?>
                                     </a>
                                 </div>
@@ -66,7 +66,7 @@ $result = mysqli_query($conn, $sql);
                                 <?php endif; ?>
                             </td>
                             <td class="text-end">
-                                <a href="print.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-sm btn-outline-dark" title="Print BestoSys Rx Slip">
+                                <a href="<?php echo BASE_URL; ?>/prescriptions/print?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-sm btn-outline-dark" title="Print BestoSys Rx Slip">
                                     <i class="fa-solid fa-print me-1"></i> Print Rx
                                 </a>
                             </td>

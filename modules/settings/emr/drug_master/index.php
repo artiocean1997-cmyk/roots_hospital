@@ -79,7 +79,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openDrugModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/emr/drug_master/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/drug-master/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.drug-master-table-box', 'Drug_Master_List.pdf', 'Drug Master List')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -516,7 +516,7 @@ document.getElementById('drugMasterForm').addEventListener('submit', function(e)
 
     const formData = new FormData(this);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/drug_master/store.php', {
+    fetch('<?php echo BASE_URL; ?>/drug-master/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -555,7 +555,7 @@ function deleteDrug(id, name) {
     formData.append('form_action', 'delete_drug');
     formData.append('drug_id', id);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/drug_master/store.php', {
+    fetch('<?php echo BASE_URL; ?>/drug-master/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'

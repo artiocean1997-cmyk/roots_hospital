@@ -57,14 +57,14 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
             <!-- Main Sidebar Icons & Labels -->
             <ul class="sidebar-nav-list">
                 <li>
-                    <a href="<?php echo BASE_URL; ?>/index.php" class="sidebar-nav-item <?php echo ($currentPage == 'index' && strpos($currentUri, '/modules/') === false) ? 'active' : ''; ?>" title="Dashboard">
+                    <a href="<?php echo BASE_URL; ?>/dashboard" class="sidebar-nav-item <?php echo ($currentPage == 'index' && strpos($currentUri, '/modules/') === false) ? 'active' : ''; ?>" title="Dashboard">
                         <i class="fa-solid fa-table-cells-large"></i>
                         <span>Dashboard</span>
                     </a>
                 </li>
                 <?php if (has_permission('appointment', 'entry') || has_permission('appointment', 'edit') || ($_SESSION['user_role'] ?? '') === 'admin'): ?>
                     <li>
-                        <a href="<?php echo BASE_URL; ?>/modules/appointments/index.php" class="sidebar-nav-item <?php echo strpos($currentUri, '/appointments') !== false ? 'active' : ''; ?>" title="Calendar">
+                        <a href="<?php echo BASE_URL; ?>/calendar" class="sidebar-nav-item <?php echo (strpos($currentUri, '/appointments') !== false || strpos($currentUri, '/calendar') !== false) ? 'active' : ''; ?>" title="Calendar">
                             <i class="fa-regular fa-calendar-days"></i>
                             <span>Calendar</span>
                         </a>
@@ -72,7 +72,7 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                 <?php endif; ?>
                 <?php if (($_SESSION['user_role'] ?? '') === 'admin' || has_permission('patient', 'view')): ?>
                     <li>
-                        <a href="<?php echo BASE_URL; ?>/modules/patients/index.php" class="sidebar-nav-item <?php echo strpos($currentUri, '/patients') !== false ? 'active' : ''; ?>" title="Patients">
+                        <a href="<?php echo BASE_URL; ?>/patients" class="sidebar-nav-item <?php echo strpos($currentUri, '/patients') !== false ? 'active' : ''; ?>" title="Patients">
                             <i class="fa-solid fa-user"></i>
                             <span>Patients</span>
                         </a>
@@ -88,7 +88,7 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                 <?php endif; ?>
                 <?php if (($_SESSION['user_role'] ?? '') === 'admin' || has_permission('admin', 'view') || has_permission('admin_dashboard', 'view')): ?>
                     <li>
-                        <a href="<?php echo BASE_URL; ?>/modules/settings/index.php" class="sidebar-nav-item <?php echo ($isSettingsPage || strpos($currentUri, '/billing') !== false) ? 'active' : ''; ?>" title="Admin">
+                        <a href="<?php echo BASE_URL; ?>/admin" class="sidebar-nav-item <?php echo ($isSettingsPage || strpos($currentUri, '/billing') !== false) ? 'active' : ''; ?>" title="Admin">
                             <i class="fa-solid fa-id-card-clip"></i>
                             <span>Admin</span>
                         </a>
@@ -106,7 +106,7 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
         <!-- Sidebar Bottom Icons: Notifications, WhatsApp, Settings, User Circle, Logout, Version -->
         <ul class="sidebar-bottom-list">
             <li>
-                <a href="<?php echo BASE_URL; ?>/modules/appointments/index.php" class="sidebar-bottom-item" title="Notifications">
+                <a href="<?php echo BASE_URL; ?>/calendar" class="sidebar-bottom-item" title="Notifications">
                     <i class="fa-regular fa-bell"></i>
                     <span class="sidebar-badge-count">30</span>
                 </a>
@@ -170,7 +170,7 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                     </li>
                     <li><hr class="dropdown-divider my-1"></li>
                     <li>
-                        <a class="dropdown-item text-danger small" href="<?php echo BASE_URL; ?>/logout.php">
+                        <a class="dropdown-item text-danger small" href="<?php echo BASE_URL; ?>/logout">
                             <i class="fa-solid fa-arrow-right-from-bracket me-2"></i>Sign Out
                         </a>
                     </li>
@@ -314,13 +314,13 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                 <i class="fa-solid fa-chevron-down"></i>
             </div>
             <div id="reportSummarySubmenu" class="settings-submenu-list">
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Receipts &amp; Refunds</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Daily Activity Details</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">D.A.R.T. Report</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Dr Occupancy</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Practice Summary</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Prospect List</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Opportunities List</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Receipts &amp; Refunds</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Daily Activity Details</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">D.A.R.T. Report</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Dr Occupancy</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Practice Summary</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Prospect List</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Opportunities List</a>
             </div>
 
             <!-- 2. Patients -->
@@ -329,15 +329,15 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                 <i class="fa-solid fa-chevron-down"></i>
             </div>
             <div id="reportPatientsSubmenu" class="settings-submenu-list">
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Patient Summary</a>
-                <a href="<?php echo BASE_URL; ?>/modules/reports/referral_summary.php" class="settings-submenu-item <?php echo strpos($currentUri, 'referral_summary.php') !== false ? 'active' : ''; ?>">Referral Summary</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Patient List</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Patient Contact List</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Patients in a Period</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Birthday List</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Anniversary List</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Never Visited Patients</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Membership Expiry</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Patient Summary</a>
+                <a href="<?php echo BASE_URL; ?>/referral-summary" class="settings-submenu-item <?php echo (strpos($currentUri, 'referral_summary.php') !== false || strpos($currentUri, 'referral-summary') !== false) ? 'active' : ''; ?>">Referral Summary</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Patient List</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Patient Contact List</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Patients in a Period</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Birthday List</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Anniversary List</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Never Visited Patients</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Membership Expiry</a>
             </div>
 
             <!-- 3. Appointments -->
@@ -346,8 +346,8 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                 <i class="fa-solid fa-chevron-down"></i>
             </div>
             <div id="reportAppointmentsSubmenu" class="settings-submenu-list">
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">By Scheduled Dates</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">By Booked-on Dates</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">By Scheduled Dates</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">By Booked-on Dates</a>
             </div>
 
             <!-- 4. Treatments -->
@@ -356,8 +356,8 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                 <i class="fa-solid fa-chevron-down"></i>
             </div>
             <div id="reportTreatmentsSubmenu" class="settings-submenu-list">
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Treatments Done</a>
-                <a href="<?php echo BASE_URL; ?>/index.php" class="settings-submenu-item">Open Treatments report</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Treatments Done</a>
+                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Open Treatments report</a>
             </div>
         </div>
     </div>
@@ -365,7 +365,7 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
     <!-- Topbar matching screenshot -->
     <header class="bestosys-topbar">
         <!-- Clinic Name & Logo -->
-        <a href="<?php echo BASE_URL; ?>/modules/patients/index.php" class="clinic-brand-title">
+        <a href="<?php echo BASE_URL; ?>/patients" class="clinic-brand-title">
             <?php if (!empty($clinicLogo) && file_exists(__DIR__ . '/../uploads/clinic/' . $clinicLogo)): ?>
                 <img src="<?php echo BASE_URL . '/uploads/clinic/' . htmlspecialchars($clinicLogo); ?>" alt="<?php echo htmlspecialchars($clinicBrandName); ?>" class="clinic-header-logo me-2">
             <?php endif; ?>
@@ -374,11 +374,11 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
         <!-- Top Right Elements: Search, Colored Stat Bubbles, Date/Time, + New Button -->
         <div class="topbar-right-actions">
             <!-- Search Input -->
-            <form action="<?php echo BASE_URL; ?>/modules/patients/index.php" method="GET" class="topbar-search-form position-relative">
+            <form action="<?php echo BASE_URL; ?>/patients" method="GET" class="topbar-search-form position-relative">
                 <i class="fa-solid fa-magnifying-glass topbar-search-icon"></i>
                 <input type="text" name="search" id="topbarSearchInput" class="topbar-search-input" autocomplete="off" placeholder="Search Name, Mobile, Code..." value="<?php echo htmlspecialchars($_GET['search'] ?? ''); ?>">
                 <?php if (!empty($_GET['search'])): ?>
-                    <a href="<?php echo BASE_URL; ?>/modules/patients/index.php" class="topbar-search-clear">
+                    <a href="<?php echo BASE_URL; ?>/patients" class="topbar-search-clear">
                         <i class="fa-solid fa-xmark"></i>
                     </a>
                 <?php else: ?>
@@ -465,7 +465,7 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
             const msgEl = document.getElementById('myProfileMsg');
             msgEl.classList.add('d-none');
             try {
-                const res = await fetch(<?php echo json_encode(BASE_URL . '/modules/common/update_own_profile.php'); ?>, {
+                const res = await fetch(<?php echo json_encode(BASE_URL . '/api/update-profile'); ?>, {
                     method: 'POST',
                     body: new FormData(form)
                 });
@@ -491,7 +491,7 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
             const msgEl = document.getElementById('myChangePasswordMsg');
             msgEl.classList.add('d-none');
             try {
-                const res = await fetch(<?php echo json_encode(BASE_URL . '/modules/common/change_own_password.php'); ?>, {
+                const res = await fetch(<?php echo json_encode(BASE_URL . '/api/change-password'); ?>, {
                     method: 'POST',
                     body: new FormData(form)
                 });

@@ -73,7 +73,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openPrescriptionTemplateModal()">
                 + New
             </button>
-            <a href="<?php echo BASE_URL; ?>/modules/settings/emr/prescription_template/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
+            <a href="<?php echo BASE_URL; ?>/prescription-template/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.prescription-template-table-box', 'Prescription_Templates.pdf', 'Prescription Template List')" class="export-icon-btn export-pdf" title="Download PDF">
@@ -370,7 +370,7 @@ document.getElementById('prescriptionTemplateForm').addEventListener('submit', f
 
     const formData = new FormData(this);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/prescription_template/store.php', {
+    fetch('<?php echo BASE_URL; ?>/prescription-template/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -409,7 +409,7 @@ function deletePrescriptionTemplate(id, name) {
     formData.append('form_action', 'delete_template');
     formData.append('template_id', id);
 
-    fetch('<?php echo BASE_URL; ?>/modules/settings/emr/prescription_template/store.php', {
+    fetch('<?php echo BASE_URL; ?>/prescription-template/store.php', {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
