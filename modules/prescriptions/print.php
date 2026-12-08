@@ -4,10 +4,12 @@ require_once __DIR__ . '/../../config/db.php';
 check_auth();
 
 $id = intval($_GET['id'] ?? 0);
-$sql = "SELECT pr.*, p.name as patient_name, p.patient_code, p.age, p.gender, p.phone, p.allergies, u.name as doctor_name, u.qualification, u.speciality 
+$sql = "SELECT pr.*, p.name as patient_name, p.patient_code, p.age, p.gender, p.phone, p.allergies,
+               TRIM(CONCAT_WS(' ', NULLIF(d.title, ''), d.first_name, NULLIF(d.middle_name, ''), d.surname)) as doctor_name,
+               d.qualification, d.speciality
         FROM prescriptions pr 
         LEFT JOIN patients p ON pr.patient_id = p.id 
-        LEFT JOIN users u ON pr.doctor_id = u.id 
+        LEFT JOIN doctors d ON pr.doctor_id = d.id 
         WHERE pr.id = $id LIMIT 1";
 $res = mysqli_query($conn, $sql);
 
@@ -82,7 +84,7 @@ $clinic = mysqli_fetch_assoc($clinicRes);
                     </div>
                 </div>
                 <div class="text-end">
-                    <h5 class="fw-bold text-dark mb-0"><?php echo htmlspecialchars($rx['doctor_name'] ?? 'Dr. Root Dental'); ?></h5>
+                    <h5 class="fw-bold text-dark mb-0"><?php echo htmlspecialchars(trim($rx['doctor_name'] ?? '') !== '' ? $rx['doctor_name'] : 'Doctor'); ?></h5>
                     <div class="text-muted small"><?php echo htmlspecialchars($rx['qualification'] ?? 'BDS, MDS'); ?></div>
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle"><?php echo htmlspecialchars($rx['speciality'] ?? 'Consultant Dentist & Implantologist'); ?></span>
                 </div>

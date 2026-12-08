@@ -13,14 +13,8 @@ if (!$res || mysqli_num_rows($res) === 0) {
 $app = mysqli_fetch_assoc($res);
 $error = '';
 
-// Fetch doctors
-$doctorsRes = mysqli_query($conn, "SELECT id, name, speciality FROM users WHERE role IN ('doctor', 'admin')");
-$doctorsList = [];
-if ($doctorsRes) {
-    while ($doc = mysqli_fetch_assoc($doctorsRes)) {
-        $doctorsList[] = $doc;
-    }
-}
+// Fetch doctors from doctors table
+$doctorsList = get_active_doctors($conn);
 
 // Fetch Doctor Working Hours mapped by user ID and doctor ID
 $doctorWorkingHoursMap = [];

@@ -9,14 +9,8 @@ $error = '';
 // Fetch all active patients
 $patientsRes = mysqli_query($conn, "SELECT id, name, phone, patient_code FROM patients ORDER BY name ASC");
 
-// Fetch doctors
-$doctorsRes = mysqli_query($conn, "SELECT id, name, speciality FROM users WHERE role IN ('doctor', 'admin')");
-$doctorsList = [];
-if ($doctorsRes) {
-    while ($doc = mysqli_fetch_assoc($doctorsRes)) {
-        $doctorsList[] = $doc;
-    }
-}
+// Fetch doctors from doctors table
+$doctorsList = get_active_doctors($conn);
 
 // Fetch Doctor Working Hours mapped by user ID and doctor ID
 $doctorWorkingHoursMap = [];

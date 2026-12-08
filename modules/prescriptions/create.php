@@ -7,7 +7,7 @@ $preset_patient_id = intval($_GET['patient_id'] ?? 0);
 $error = '';
 
 $patientsRes = mysqli_query($conn, "SELECT id, name, phone, patient_code FROM patients ORDER BY name ASC");
-$doctorsRes = mysqli_query($conn, "SELECT id, name FROM users WHERE role IN ('doctor', 'admin')");
+$doctorsList = get_active_doctors($conn);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $patient_id = intval($_POST['patient_id'] ?? 0);
@@ -74,10 +74,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold text-muted">Doctor</label>
                         <select name="doctor_id" class="form-select">
-                            <?php if ($doctorsRes): ?>
-                                <?php while ($d = mysqli_fetch_assoc($doctorsRes)): ?>
+                            <?php if (empty($doctorsList)): ?>
+                                <option value="">No doctors found</option>
+                            <?php else: ?>
+                                <?php foreach ($doctorsList as $d): ?>
                                     <option value="<?php echo $d['id']; ?>"><?php echo htmlspecialchars($d['name']); ?></option>
-                                <?php endwhile; ?>
+                                <?php endforeach; ?>
                             <?php endif; ?>
                         </select>
                     </div>

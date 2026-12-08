@@ -3,10 +3,11 @@
 $pageTitle = "Prescriptions (Rx)";
 require_once __DIR__ . '/../../includes/header.php';
 
-$sql = "SELECT pr.*, p.name as patient_name, p.patient_code, p.phone, u.name as doctor_name 
+$sql = "SELECT pr.*, p.name as patient_name, p.patient_code, p.phone,
+               TRIM(CONCAT_WS(' ', NULLIF(d.title, ''), d.first_name, NULLIF(d.middle_name, ''), d.surname)) as doctor_name
         FROM prescriptions pr 
         LEFT JOIN patients p ON pr.patient_id = p.id 
-        LEFT JOIN users u ON pr.doctor_id = u.id 
+        LEFT JOIN doctors d ON pr.doctor_id = d.id 
         ORDER BY pr.id DESC";
 $result = mysqli_query($conn, $sql);
 ?>
@@ -40,7 +41,7 @@ $result = mysqli_query($conn, $sql);
                         <tr>
                             <td>
                                 <div class="fw-bold text-dark"><i class="fa-regular fa-calendar text-primary me-1"></i><?php echo date('d M Y', strtotime($row['prescription_date'])); ?></div>
-                                <small class="text-muted"><?php echo htmlspecialchars($row['doctor_name'] ?? 'Dr. Root Dental'); ?></small>
+                                <small class="text-muted"><?php echo htmlspecialchars(trim($row['doctor_name'] ?? '') !== '' ? $row['doctor_name'] : 'Doctor'); ?></small>
                             </td>
                             <td>
                                 <div class="fw-bold text-dark">

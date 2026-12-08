@@ -102,6 +102,75 @@ function app_url($path = '')
 }
 
 /**
+ * Build display name for a doctors-table row.
+ */
+function format_doctor_display_name($row)
+{
+    if (!is_array($row)) {
+        return '';
+    }
+    $title = trim((string)($row['title'] ?? ''));
+    $name = trim(
+        preg_replace(
+            '/\s+/',
+            ' ',
+            trim(($row['first_name'] ?? '') . ' ' . ($row['middle_name'] ?? '') . ' ' . ($row['surname'] ?? ''))
+        )
+    );
+    if ($name === '') {
+        $name = trim((string)($row['short_name'] ?? ''));
+    }
+    if ($name === '') {
+        return '';
+    }
+    if ($title === '') {
+        $title = 'Dr.';
+    }
+    return trim($title . ' ' . $name);
+}
+
+/**
+ * Active doctors from doctors table (not users). Used by appointment/billing dropdowns.
+ * @param bool $includeStaff Include Staff role rows
+ * @return array<int, array{id:int,name:string,speciality:string,role:string,title:string,first_name:string,middle_name:string,surname:string}>
+ */
+function get_active_doctors($conn, $includeStaff = false)
+{
+    $doctors = [];
+    if (!$conn) {
+        return $doctors;
+    }
+    $roleFilter = $includeStaff
+        ? ''
+        : " AND (role IS NULL OR TRIM(role) = '' OR LOWER(TRIM(role)) <> 'staff')";
+    $sql = "SELECT id, title, first_name, middle_name, surname, short_name, speciality, role
+            FROM doctors
+            WHERE is_active = 1{$roleFilter}
+            ORDER BY first_name ASC, surname ASC, id ASC";
+    $res = mysqli_query($conn, $sql);
+    if (!$res) {
+        return $doctors;
+    }
+    while ($row = mysqli_fetch_assoc($res)) {
+        $display = format_doctor_display_name($row);
+        if ($display === '') {
+            continue;
+        }
+        $doctors[] = [
+            'id' => intval($row['id']),
+            'name' => $display,
+            'speciality' => trim((string)($row['speciality'] ?? '')),
+            'role' => trim((string)($row['role'] ?? '')),
+            'title' => trim((string)($row['title'] ?? '')),
+            'first_name' => trim((string)($row['first_name'] ?? '')),
+            'middle_name' => trim((string)($row['middle_name'] ?? '')),
+            'surname' => trim((string)($row['surname'] ?? '')),
+        ];
+    }
+    return $doctors;
+}
+
+/**
  * Resolve patient source_name (often stored as related table ID) to a display name.
  * - Ref by External Drs/Other → patient_referrals.referral_name
  * - Ref by Internal Drs/Staff → doctors name

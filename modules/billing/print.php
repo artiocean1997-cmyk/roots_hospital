@@ -4,10 +4,11 @@ require_once __DIR__ . '/../../config/db.php';
 check_auth();
 
 $id = intval($_GET['id'] ?? 0);
-$sql = "SELECT inv.*, p.name as patient_name, p.patient_code, p.phone as patient_phone, p.address as patient_address, u.name as doctor_name 
+$sql = "SELECT inv.*, p.name as patient_name, p.patient_code, p.phone as patient_phone, p.address as patient_address,
+               TRIM(CONCAT_WS(' ', NULLIF(d.title, ''), d.first_name, NULLIF(d.middle_name, ''), d.surname)) as doctor_name
         FROM invoices inv 
         LEFT JOIN patients p ON inv.patient_id = p.id 
-        LEFT JOIN users u ON inv.doctor_id = u.id 
+        LEFT JOIN doctors d ON inv.doctor_id = d.id 
         WHERE inv.id = $id LIMIT 1";
 $res = mysqli_query($conn, $sql);
 
@@ -218,7 +219,7 @@ if (!preg_match('/^#[0-9a-fA-F]{6}$/', $clinicSecondaryColor)) {
                     <div class="p-3 bg-light rounded border h-100">
                         <span class="text-muted small text-uppercase fw-bold d-block mb-1">Payment Details</span>
                         <div class="small">
-                            <strong>Treating Doctor:</strong> <?php echo htmlspecialchars($inv['doctor_name'] ?? 'Dr. Root Dental'); ?><br>
+                            <strong>Treating Doctor:</strong> <?php echo htmlspecialchars(trim($inv['doctor_name'] ?? '') !== '' ? $inv['doctor_name'] : 'Doctor'); ?><br>
                             <strong>Payment Mode:</strong> <?php echo htmlspecialchars($inv['payment_method']); ?><br>
                             <strong>Status:</strong> <?php echo htmlspecialchars($inv['payment_status']); ?>
                         </div>

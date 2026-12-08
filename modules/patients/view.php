@@ -1734,14 +1734,8 @@ if ($pvRes) {
     }
 }
 
-// Fetch lists for Add Appointment Modal
-$allAptDoctorsList = [];
-$aptDocRes = mysqli_query($conn, "SELECT id, name, speciality FROM users WHERE role IN ('admin', 'doctor') AND status = 'active' ORDER BY name ASC");
-if ($aptDocRes) {
-    while ($ad = mysqli_fetch_assoc($aptDocRes)) {
-        $allAptDoctorsList[] = $ad;
-    }
-}
+// Fetch lists for Add Appointment Modal (from doctors table)
+$allAptDoctorsList = get_active_doctors($conn);
 
 $allAptOperatories = [];
 $aptOpRes = mysqli_query($conn, "SELECT id, name FROM operatories WHERE status = 'Active' OR is_active = 1 ORDER BY id ASC");

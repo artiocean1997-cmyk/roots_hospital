@@ -329,10 +329,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         exit();
     }
 
-    $conflictQ = "SELECT a.id, a.start_time, a.end_time, p.name as patient_name, u.name as doctor_name 
+    $conflictQ = "SELECT a.id, a.start_time, a.end_time, p.name as patient_name,
+                         TRIM(CONCAT_WS(' ', NULLIF(d.title, ''), d.first_name, NULLIF(d.middle_name, ''), d.surname)) as doctor_name
                   FROM appointments a 
                   LEFT JOIN patients p ON a.patient_id = p.id 
-                  LEFT JOIN users u ON a.doctor_id = u.id 
+                  LEFT JOIN doctors d ON a.doctor_id = d.id 
                   WHERE a.appointment_date = '$checkDate' 
                     AND (a.doctor_id = $checkDoc OR a.chair_no = $checkChair) 
                     AND a.status NOT IN ('Cancelled', 'No-Show') 
@@ -399,17 +400,8 @@ $selectedDate = isset($_GET['date']) ? clean_input($conn, $_GET['date']) : date(
 $view = isset($_GET['view']) ? clean_input($conn, $_GET['view']) : 'week';
 $timestamp = strtotime($selectedDate);
 
-// Fetch Doctors
-$doctors = [];
-$docRes = mysqli_query($conn, "SELECT id, name, speciality FROM users WHERE role IN ('admin', 'doctor') AND status = 'active'");
-if ($docRes) {
-    while ($doc = mysqli_fetch_assoc($docRes)) {
-        $doctors[] = $doc;
-    }
-}
-if (empty($doctors)) {
-    $doctors[] = ['id' => 1, 'name' => 'Dr. Ankit I sirodaria', 'speciality' => 'Chief Implantologist'];
-}
+// Fetch Doctors from doctors table (never static / users-table names)
+$doctors = get_active_doctors($conn);
 
 // Fetch Treatments with category and duration
 $treatmentsList = [];
@@ -656,11 +648,12 @@ if ($view === 'day') {
 }
 
 // Fetch all appointments for the current range with patient gender, age and invoices due
-$appQuery = "SELECT a.*, p.name as patient_name, p.phone as patient_phone, p.patient_code, p.gender, p.age, u.name as doctor_name,
+$appQuery = "SELECT a.*, p.name as patient_name, p.phone as patient_phone, p.patient_code, p.gender, p.age,
+                    TRIM(CONCAT_WS(' ', NULLIF(d.title, ''), d.first_name, NULLIF(d.middle_name, ''), d.surname)) as doctor_name,
                     COALESCE((SELECT SUM(due_amount) FROM invoices WHERE patient_id = a.patient_id), 0) AS total_due
              FROM appointments a 
              LEFT JOIN patients p ON a.patient_id = p.id 
-             LEFT JOIN users u ON a.doctor_id = u.id 
+             LEFT JOIN doctors d ON a.doctor_id = d.id 
              WHERE a.appointment_date BETWEEN '$startDateStr' AND '$endDateStr'
              ORDER BY a.appointment_date ASC, a.start_time ASC";
 $appRes = mysqli_query($conn, $appQuery);
@@ -685,11 +678,12 @@ if ($appRes) {
 
 // ALWAYS fetch Today's appointments independently so the right panel always reflects real-time Today data
 $todayDateActual = date('Y-m-d');
-$todayQuery = "SELECT a.*, p.name as patient_name, p.phone as patient_phone, p.patient_code, p.gender, p.age, u.name as doctor_name,
+$todayQuery = "SELECT a.*, p.name as patient_name, p.phone as patient_phone, p.patient_code, p.gender, p.age,
+                      TRIM(CONCAT_WS(' ', NULLIF(d.title, ''), d.first_name, NULLIF(d.middle_name, ''), d.surname)) as doctor_name,
                       COALESCE((SELECT SUM(due_amount) FROM invoices WHERE patient_id = a.patient_id), 0) AS total_due
                FROM appointments a 
                LEFT JOIN patients p ON a.patient_id = p.id 
-               LEFT JOIN users u ON a.doctor_id = u.id 
+               LEFT JOIN doctors d ON a.doctor_id = d.id 
                WHERE a.appointment_date = '$todayDateActual'
                ORDER BY a.start_time ASC";
 $todayRes = mysqli_query($conn, $todayQuery);
@@ -733,7 +727,7 @@ foreach ($todayAppointmentsList as $item) {
     $todayCategoriesMap[$matchedCat]++;
 
     // Find doctor for this today's appointment
-    $docName = $item['doctor_name'] ?? 'Dr. Root Dental';
+    $docName = trim($item['doctor_name'] ?? '') !== '' ? $item['doctor_name'] : 'Doctor';
     if (!isset($todayDoctorsMap[$docName])) {
         $todayDoctorsMap[$docName] = 0;
     }
@@ -942,7 +936,7 @@ foreach ($todayAppointmentsList as $item) {
 
                             <div class="text-muted small">
                                 <i class="fa-solid fa-user-doctor me-1 text-secondary"></i>
-                                <?php echo htmlspecialchars($item['doctor_name'] ?? 'Dr. Root Dental'); ?>
+                                <?php echo htmlspecialchars(trim($item['doctor_name'] ?? '') !== '' ? $item['doctor_name'] : 'Doctor'); ?>
                             </div>
 
                             <div>
@@ -1212,11 +1206,15 @@ foreach ($todayAppointmentsList as $item) {
                                 <div class="outline-field-wrap">
                                     <span class="outline-floating-label">Doctor<span class="required-star">*</span></span>
                                     <select name="doctor_id" id="modal_doctor_select" class="outline-select" onchange="updateAvailableTimeSlots()">
-                                        <?php foreach ($doctors as $idx => $d): ?>
-                                            <option value="<?php echo $d['id']; ?>" <?php echo (strpos($d['name'], 'Dhara') !== false || $idx === 0) ? 'selected' : ''; ?>>
-                                                <?php echo htmlspecialchars($d['name']); ?>
-                                            </option>
-                                        <?php endforeach; ?>
+                                        <?php if (empty($doctors)): ?>
+                                            <option value="">No doctors found</option>
+                                        <?php else: ?>
+                                            <?php foreach ($doctors as $idx => $d): ?>
+                                                <option value="<?php echo $d['id']; ?>" <?php echo $idx === 0 ? 'selected' : ''; ?>>
+                                                    <?php echo htmlspecialchars($d['name']); ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
                                     </select>
                                 </div>
                             </div>
@@ -3297,7 +3295,7 @@ function showAppointmentPopover(event, apt) {
 
     let isConfirmed = (apt.status && apt.status.toLowerCase() === 'confirmed');
     let totalDue = parseFloat(apt.total_due || 0).toFixed(2);
-    let doctorName = apt.doctor_name || 'Dr. Root Dental';
+    let doctorName = apt.doctor_name || 'Doctor';
     let treatmentCategory = apt.treatment_category || 'Consultation';
     let purposeOrNotes = apt.purpose || apt.notes || 'General Checkup';
 
@@ -3693,10 +3691,11 @@ document.addEventListener('click', function(event) {
 <?php 
 $newAptId = intval($_GET['new_apt_id'] ?? 0);
 if ($newAptId > 0): 
-    $newAptQ = mysqli_query($conn, "SELECT a.*, p.name as patient_name, p.phone as patient_phone, u.name as doctor_name 
+    $newAptQ = mysqli_query($conn, "SELECT a.*, p.name as patient_name, p.phone as patient_phone,
+                                           TRIM(CONCAT_WS(' ', NULLIF(d.title, ''), d.first_name, NULLIF(d.middle_name, ''), d.surname)) as doctor_name
                                     FROM appointments a 
                                     LEFT JOIN patients p ON a.patient_id = p.id 
-                                    LEFT JOIN users u ON a.doctor_id = u.id 
+                                    LEFT JOIN doctors d ON a.doctor_id = d.id 
                                     WHERE a.id = $newAptId LIMIT 1");
     if ($newAptQ && mysqli_num_rows($newAptQ) > 0):
         $newAptRow = mysqli_fetch_assoc($newAptQ);
