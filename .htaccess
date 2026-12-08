@@ -1,0 +1,189 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /roots_hospital/
+
+    # Friendly URL for Clinic Module
+    RewriteRule ^clinic/?$ modules/settings/practice/clinic/index.php [L,QSA]
+    RewriteRule ^clinic/store\.php$ modules/settings/practice/clinic/store.php [L,QSA]
+
+    # Friendly URL for Holiday Module
+    RewriteRule ^holiday/?$ modules/settings/practice/holiday/index.php [L,QSA]
+    RewriteRule ^holiday/store\.php$ modules/settings/practice/holiday/store.php [L,QSA]
+
+
+    # Friendly URL for Operatory Module
+    RewriteRule ^operatory/?$ modules/settings/practice/operatory/index.php [L,QSA]
+    RewriteRule ^operatory/store\.php$ modules/settings/practice/operatory/store.php [L,QSA]
+
+    # Friendly URL for Appointment Series Template Module
+    RewriteRule ^appointment-series/?$ modules/settings/practice/appointment_series/index.php [L,QSA]
+    RewriteRule ^appointment-series/store\.php$ modules/settings/practice/appointment_series/store.php [L,QSA]
+
+    # Friendly URL for Project Module
+    RewriteRule ^project/?$ modules/settings/practice/project/index.php [L,QSA]
+    RewriteRule ^project/store\.php$ modules/settings/practice/project/store.php [L,QSA]
+
+    # Friendly URL for Owner & Doctor Module
+    RewriteRule ^owner-doctor/?$ modules/settings/practice/owner_doctor/index.php [L,QSA]
+    RewriteRule ^owner-doctor/store\.php$ modules/settings/practice/owner_doctor/store.php [L,QSA]
+    RewriteRule ^owner-doctor/export\.php$ modules/settings/practice/owner_doctor/export.php [L,QSA]
+
+    # Friendly URL for Staff Module
+    RewriteRule ^staff/?$ modules/settings/practice/staff/index.php [L,QSA]
+    RewriteRule ^staff/store\.php$ modules/settings/practice/staff/store.php [L,QSA]
+    RewriteRule ^staff/export\.php$ modules/settings/practice/staff/export.php [L,QSA]
+
+
+    # Friendly URL for Clinical Notes Module
+    RewriteRule ^clinical-notes/?$ modules/settings/emr/clinical_notes/index.php [L,QSA]
+    RewriteRule ^clinical-notes/store\.php$ modules/settings/emr/clinical_notes/store.php [L,QSA]
+
+    # Friendly URL for Treatment Category Module
+    RewriteRule ^treatment-category/?$ modules/settings/emr/treatment_category/index.php [L,QSA]
+    RewriteRule ^treatment-category/store\.php$ modules/settings/emr/treatment_category/store.php [L,QSA]
+
+    # Friendly URL for Treatment Module
+    RewriteRule ^treatment/?$ modules/settings/emr/treatment/index.php [L,QSA]
+    RewriteRule ^treatment/store\.php$ modules/settings/emr/treatment/store.php [L,QSA]
+
+
+    # Friendly URL for Sitting Note Template Module
+    RewriteRule ^sitting-note-template/?$ modules/settings/emr/sitting_note_template/index.php [L,QSA]
+    RewriteRule ^sitting-note-template/store\.php$ modules/settings/emr/sitting_note_template/store.php [L,QSA]
+
+    # Friendly URL for Drug Category Module
+    RewriteRule ^drug-category/?$ modules/settings/emr/drug_category/index.php [L,QSA]
+    RewriteRule ^drug-category/store\.php$ modules/settings/emr/drug_category/store.php [L,QSA]
+
+    # Friendly URL for Drug Master Module
+    RewriteRule ^drug-master/?$ modules/settings/emr/drug_master/index.php [L,QSA]
+    RewriteRule ^drug-master/store\.php$ modules/settings/emr/drug_master/store.php [L,QSA]
+
+    # Friendly URL for Instructions Module
+    RewriteRule ^instruction/?$ modules/settings/emr/instruction/index.php [L,QSA]
+    RewriteRule ^instruction/store\.php$ modules/settings/emr/instruction/store.php [L,QSA]
+
+    # Friendly URL for Prescription Template Module
+    RewriteRule ^prescription-template/?$ modules/settings/emr/prescription_template/index.php [L,QSA]
+    RewriteRule ^prescription-template/store\.php$ modules/settings/emr/prescription_template/store.php [L,QSA]
+
+    # Friendly URL for Task Master Module
+    RewriteRule ^task-master/?$ modules/settings/emr/task_master/index.php [L,QSA]
+    RewriteRule ^task-master/store\.php$ modules/settings/emr/task_master/store.php [L,QSA]
+
+
+
+
+    # Friendly URL for Instructions Module
+    RewriteRule ^instructions/?$ modules/settings/emr/instructions/index.php [L,QSA]
+    RewriteRule ^instructions/store\.php$ modules/settings/emr/instructions/store.php [L,QSA]
+
+    # Friendly URLs for Clinical Note Simple Master Modules
+    RewriteRule ^surface/?$ modules/settings/emr/surface/index.php [L,QSA]
+    RewriteRule ^surface/store\.php$ modules/settings/emr/surface/store.php [L,QSA]
+    RewriteRule ^surface/export\.php$ modules/settings/emr/surface/export.php [L,QSA]
+
+    RewriteRule ^pulp-sensitivity/?$ modules/settings/emr/pulp_sensitivity/index.php [L,QSA]
+    RewriteRule ^pulp-sensitivity/store\.php$ modules/settings/emr/pulp_sensitivity/store.php [L,QSA]
+    RewriteRule ^pulp-sensitivity/export\.php$ modules/settings/emr/pulp_sensitivity/export.php [L,QSA]
+
+    RewriteRule ^conclusion/?$ modules/settings/emr/conclusion/index.php [L,QSA]
+    RewriteRule ^conclusion/store\.php$ modules/settings/emr/conclusion/store.php [L,QSA]
+    RewriteRule ^conclusion/export\.php$ modules/settings/emr/conclusion/export.php [L,QSA]
+
+    RewriteRule ^chief-complaint/?$ modules/settings/emr/chief_complaint/index.php [L,QSA]
+    RewriteRule ^chief-complaint/store\.php$ modules/settings/emr/chief_complaint/store.php [L,QSA]
+    RewriteRule ^chief-complaint/export\.php$ modules/settings/emr/chief_complaint/export.php [L,QSA]
+
+    RewriteRule ^finding/?$ modules/settings/emr/finding/index.php [L,QSA]
+    RewriteRule ^finding/store\.php$ modules/settings/emr/finding/store.php [L,QSA]
+    RewriteRule ^finding/export\.php$ modules/settings/emr/finding/export.php [L,QSA]
+
+    RewriteRule ^investigation/?$ modules/settings/emr/investigation/index.php [L,QSA]
+    RewriteRule ^investigation/store\.php$ modules/settings/emr/investigation/store.php [L,QSA]
+    RewriteRule ^investigation/export\.php$ modules/settings/emr/investigation/export.php [L,QSA]
+
+    RewriteRule ^diagnosis/?$ modules/settings/emr/diagnosis/index.php [L,QSA]
+    RewriteRule ^diagnosis/store\.php$ modules/settings/emr/diagnosis/store.php [L,QSA]
+    RewriteRule ^diagnosis/export\.php$ modules/settings/emr/diagnosis/export.php [L,QSA]
+
+    # Friendly URLs for Payment Mode Modules
+    # 1. Bank Account
+    RewriteRule ^bank-account/?$ modules/settings/payment_mode/bank_account/index.php [L,QSA]
+    RewriteRule ^bank-account/store\.php$ modules/settings/payment_mode/bank_account/store.php [L,QSA]
+    RewriteRule ^bank-account/export\.php$ modules/settings/payment_mode/bank_account/export.php [L,QSA]
+
+    # 2. Cash
+    RewriteRule ^cash/?$ modules/settings/payment_mode/cash/index.php [L,QSA]
+    RewriteRule ^cash/store\.php$ modules/settings/payment_mode/cash/store.php [L,QSA]
+    RewriteRule ^cash/export\.php$ modules/settings/payment_mode/cash/export.php [L,QSA]
+
+    # 3. Wallet
+    RewriteRule ^wallet/?$ modules/settings/payment_mode/wallet/index.php [L,QSA]
+    RewriteRule ^wallet/store\.php$ modules/settings/payment_mode/wallet/store.php [L,QSA]
+    RewriteRule ^wallet/export\.php$ modules/settings/payment_mode/wallet/export.php [L,QSA]
+
+    # Friendly URLs for Practice Growth Modules
+    RewriteRule ^rate-card/?$ modules/settings/practice_growth/rate_card/index.php [L,QSA]
+    RewriteRule ^rate-card/store\.php$ modules/settings/practice_growth/rate_card/store.php [L,QSA]
+    RewriteRule ^rate-card/export\.php$ modules/settings/practice_growth/rate_card/export.php [L,QSA]
+
+    RewriteRule ^packages/?$ modules/settings/practice_growth/package/index.php [L,QSA]
+    RewriteRule ^packages/store\.php$ modules/settings/practice_growth/package/store.php [L,QSA]
+    RewriteRule ^packages/export\.php$ modules/settings/practice_growth/package/export.php [L,QSA]
+
+    # Friendly URLs for Patient Profile Modules
+    # 1. Medical Conditions
+    RewriteRule ^medical-conditions/?$ modules/settings/patient_profile/medical_conditions/index.php [L,QSA]
+    RewriteRule ^medical-conditions/store\.php$ modules/settings/patient_profile/medical_conditions/store.php [L,QSA]
+
+    # 2. Dental Conditions
+    RewriteRule ^dental-conditions/?$ modules/settings/patient_profile/dental_conditions/index.php [L,QSA]
+    RewriteRule ^dental-conditions/store\.php$ modules/settings/patient_profile/dental_conditions/store.php [L,QSA]
+
+    # 2.05 Medications
+    RewriteRule ^medications/?$ modules/settings/patient_profile/medications/index.php [L,QSA]
+    RewriteRule ^medications/store\.php$ modules/settings/patient_profile/medications/store.php [L,QSA]
+
+    # 3. Patient Groups
+    RewriteRule ^patient-groups/?$ modules/settings/patient_profile/group/index.php [L,QSA]
+    RewriteRule ^patient-groups/store\.php$ modules/settings/patient_profile/group/store.php [L,QSA]
+    RewriteRule ^patient-groups/export\.php$ modules/settings/patient_profile/group/export.php [L,QSA]
+
+    # 4. Patient Sources
+    RewriteRule ^patient-sources/?$ modules/settings/patient_profile/source/index.php [L,QSA]
+    RewriteRule ^patient-sources/store\.php$ modules/settings/patient_profile/source/store.php [L,QSA]
+    RewriteRule ^patient-sources/export\.php$ modules/settings/patient_profile/source/export.php [L,QSA]
+
+    # 5. Patient Source Types
+    RewriteRule ^patient-source-types/?$ modules/settings/patient_profile/source_type/index.php [L,QSA]
+    RewriteRule ^patient-source-types/store\.php$ modules/settings/patient_profile/source_type/store.php [L,QSA]
+    RewriteRule ^patient-source-types/export\.php$ modules/settings/patient_profile/source_type/export.php [L,QSA]
+
+    # 6. Patient Referrals
+    RewriteRule ^patient-referrals/?$ modules/settings/patient_profile/referral/index.php [L,QSA]
+    RewriteRule ^patient-referrals/store\.php$ modules/settings/patient_profile/referral/store.php [L,QSA]
+    RewriteRule ^patient-referrals/export\.php$ modules/settings/patient_profile/referral/export.php [L,QSA]
+
+    # 8. Inventory & Accounting - Vendors, Categories & Items
+    RewriteRule ^vendors/?$ modules/settings/inventory_accounting/vendor/index.php [L,QSA]
+    RewriteRule ^vendors/store\.php$ modules/settings/inventory_accounting/vendor/store.php [L,QSA]
+    RewriteRule ^vendors/export\.php$ modules/settings/inventory_accounting/vendor/export.php [L,QSA]
+
+    RewriteRule ^inventory-categories/?$ modules/settings/inventory_accounting/inventory_category/index.php [L,QSA]
+    RewriteRule ^inventory-categories/store\.php$ modules/settings/inventory_accounting/inventory_category/store.php [L,QSA]
+    RewriteRule ^inventory-categories/export\.php$ modules/settings/inventory_accounting/inventory_category/export.php [L,QSA]
+
+    RewriteRule ^inventory-items/?$ modules/settings/inventory_accounting/inventory_item/index.php [L,QSA]
+    RewriteRule ^inventory-items/store\.php$ modules/settings/inventory_accounting/inventory_item/store.php [L,QSA]
+    RewriteRule ^inventory-items/export\.php$ modules/settings/inventory_accounting/inventory_item/export.php [L,QSA]
+
+    RewriteRule ^accounts/?$ modules/settings/inventory_accounting/account/index.php [L,QSA]
+    RewriteRule ^accounts/store\.php$ modules/settings/inventory_accounting/account/store.php [L,QSA]
+    RewriteRule ^accounts/export\.php$ modules/settings/inventory_accounting/account/export.php [L,QSA]
+
+    # 9. User Role Settings
+    RewriteRule ^user-role/?$ modules/settings/user_role/index.php [L,QSA]
+    RewriteRule ^user-role/store\.php$ modules/settings/user_role/store.php [L,QSA]
+
+</IfModule>

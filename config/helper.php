@@ -1,0 +1,218 @@
+<?php
+
+// Authentication check helper
+function check_auth()
+{
+    global $conn;
+    if (!isset($_SESSION['user_id'])) {
+        header("Location: " . BASE_URL . "/login.php");
+        exit();
+    }
+
+    $authenticatedUserId = intval($_SESSION['user_id']);
+    $userRes = mysqli_query($conn, "SELECT name, email, role, status FROM users WHERE id = $authenticatedUserId LIMIT 1");
+    if (!$userRes) {
+        die("Authentication check failed: " . mysqli_error($conn));
+    }
+    $authenticatedUser = mysqli_fetch_assoc($userRes);
+    if (!$authenticatedUser || strtolower($authenticatedUser['status'] ?? '') !== 'active') {
+        session_unset();
+        session_destroy();
+        header("Location: " . BASE_URL . "/login.php");
+        exit();
+    }
+    $_SESSION['user_name'] = $authenticatedUser['name'];
+    $_SESSION['user_email'] = $authenticatedUser['email'];
+    $_SESSION['user_role'] = $authenticatedUser['role'];
+
+    // Refresh permissions dynamically for logged in doctor or staff
+    if (isset($conn) && !empty($_SESSION['user_email'])) {
+        $userEmail = clean_input($conn, $_SESSION['user_email']);
+        $docQ = mysqli_query($conn, "SELECT id, role FROM doctors WHERE LOWER(email_personal) = LOWER('$userEmail') LIMIT 1");
+        if ($docQ && mysqli_num_rows($docQ) > 0) {
+            $docRow = mysqli_fetch_assoc($docQ);
+            $docId = intval($docRow['id']);
+            $docType = ($docRow['role'] === 'Staff') ? 'staff' : 'doctor';
+            $_SESSION['doctor_id'] = $docId;
+
+            $pRes = mysqli_query($conn, "SELECT * FROM user_permissions WHERE entity_id = $docId AND user_type = '$docType'");
+            if ($pRes) {
+                $_SESSION['user_permissions'] = [];
+                while ($p = mysqli_fetch_assoc($pRes)) {
+                    $_SESSION['user_permissions'][$p['module_name']] = $p;
+                }
+            }
+        }
+    }
+}
+
+// Admin only access check helper
+function check_admin()
+{
+    check_auth();
+    $role = strtolower($_SESSION['user_role'] ?? '');
+    if ($role === 'admin' || $role === 'owner') {
+        return;
+    }
+
+    $uri = $_SERVER['REQUEST_URI'] ?? '';
+    $allowed = false;
+    if (strpos($uri, '/modules/settings/index.php') !== false || preg_match('#/modules/settings/?(\?|$)#', $uri)) {
+        $allowed = has_permission('admin', 'view') || has_permission('admin_dashboard', 'view');
+    } elseif (strpos($uri, '/user-role') !== false || strpos($uri, '/user_role') !== false) {
+        $allowed = false;
+    } elseif (strpos($uri, '/clinic') !== false || strpos($uri, '/owner-doctor') !== false || strpos($uri, '/staff') !== false || strpos($uri, '/holiday') !== false || strpos($uri, '/operatory') !== false || strpos($uri, '/appointment-series') !== false || strpos($uri, '/project') !== false) {
+        $allowed = has_permission('settings', 'view') || has_permission('settings_practice', 'view');
+    } elseif (strpos($uri, '/bank-account') !== false || strpos($uri, '/cash') !== false || strpos($uri, '/wallet') !== false) {
+        $allowed = has_permission('settings', 'view') || has_permission('settings_payment', 'view');
+    } elseif (strpos($uri, '/rate-card') !== false || strpos($uri, '/packages') !== false) {
+        $allowed = has_permission('settings', 'view') || has_permission('settings_growth', 'view');
+    } elseif (strpos($uri, '/vendors') !== false || strpos($uri, '/inventory-categories') !== false || strpos($uri, '/inventory-items') !== false || strpos($uri, '/accounts') !== false) {
+        $allowed = has_permission('settings', 'view') || has_permission('settings_inventory', 'view');
+    } elseif (strpos($uri, '/medical-conditions') !== false || strpos($uri, '/dental-conditions') !== false || strpos($uri, '/medications') !== false || strpos($uri, '/patient-groups') !== false || strpos($uri, '/patient-sources') !== false || strpos($uri, '/patient-source-types') !== false || strpos($uri, '/patient-referrals') !== false) {
+        $allowed = has_permission('settings', 'view') || has_permission('settings_profile', 'view');
+    } elseif (strpos($uri, '/modules/settings/') !== false) {
+        $allowed = has_permission('settings', 'view') || has_permission('settings_emr', 'view');
+    }
+
+    if (!$allowed) {
+        set_flash('danger', "Access denied! Only administrators have access to clinic settings.");
+        $redirectUrl = BASE_URL . "/index.php";
+        if (!headers_sent()) {
+            header("Location: " . $redirectUrl);
+        } else {
+            echo '<script>window.location.href = ' . json_encode($redirectUrl) . ';</script>';
+        }
+        exit();
+    }
+}
+
+// Sanitize string helper
+function clean_input($conn, $data)
+{
+    $data = trim($data);
+    $data = stripslashes($data);
+    return mysqli_real_escape_string($conn, $data);
+}
+
+// Flash message helpers
+function set_flash($type, $msg)
+{
+    $_SESSION['flash'] = ['type' => $type, 'message' => $msg];
+}
+
+function get_flash()
+{
+    if (isset($_SESSION['flash'])) {
+        $flash = $_SESSION['flash'];
+        unset($_SESSION['flash']);
+        return $flash;
+    }
+    return null;
+}
+
+/**
+ * Access Control Helper: Check if currently logged in user has permission
+ * @param string $module Module key (e.g., 'appointment', 'patient', 'clinical_notes', etc.)
+ * @param string $action 'entry', 'view', 'edit', 'delete', 'report'
+ * @param string|null $recordDate Date of record (for 'Same Day' validation, e.g. '2026-11-26')
+ * @param int|null $createdByUserId ID of user who created record (for 'edit_others' validation)
+ * @return bool
+ */
+function has_permission($module, $action = 'entry', $recordDate = null, $recordDoctorOrUserId = null)
+{
+    $role = strtolower($_SESSION['user_role'] ?? '');
+
+    // Admin / Clinic Owner has unrestricted full access
+    if ($role === 'admin' || $role === 'owner') {
+        return true;
+    }
+
+    $perms = $_SESSION['user_permissions'] ?? [];
+    $modSlug = strtolower(preg_replace('/[^a-zA-Z0-9]+/', '_', trim($module)));
+
+    if (!isset($perms[$modSlug])) {
+        // Fallback default: if no explicit rule set, doctors have access, staff limited
+        return ($role === 'doctor');
+    }
+
+    $rule = $perms[$modSlug];
+    $level = 'No Access';
+    $days = 1;
+
+    if ($action === 'entry') {
+        $level = $rule['allow_entry'] ?? 'No Access';
+        $days = intval($rule['entry_days'] ?? 1);
+    } elseif ($action === 'view') {
+        $level = $rule['allow_view'] ?? ($rule['allow_entry'] ?? 'No Access');
+    } elseif ($action === 'edit') {
+        $level = $rule['allow_edit'] ?? 'No Access';
+        $days = intval($rule['edit_days'] ?? 1);
+    } elseif ($action === 'delete') {
+        $level = $rule['allow_delete'] ?? 'No Access';
+        $days = intval($rule['delete_days'] ?? 1);
+    } elseif ($action === 'report') {
+        $level = $rule['view_report'] ?? 'No Access';
+        $days = intval($rule['report_days'] ?? 1);
+    }
+
+    if ($level === 'No Access' || empty($level)) {
+        return false;
+    }
+
+    if ($level === 'Access') {
+        return true;
+    }
+
+    // Check "edit_others" / "delete_others" if the record belongs to another doctor / user
+    if ($recordDoctorOrUserId !== null) {
+        $myDoctorId = $_SESSION['doctor_id'] ?? 0;
+        $myUserId = $_SESSION['user_id'] ?? 0;
+        $isOwnRecord = ($recordDoctorOrUserId == $myDoctorId || $recordDoctorOrUserId == $myUserId);
+
+        if (!$isOwnRecord) {
+            if ($action === 'edit' && empty($rule['edit_others'])) {
+                return false;
+            }
+            if ($action === 'delete' && empty($rule['delete_others'])) {
+                return false;
+            }
+        }
+    }
+
+    if ($level === 'Any Day') {
+        return true;
+    }
+
+    if ($level === 'Same Day') {
+        if ($recordDate) {
+            $recDateOnly = substr(trim($recordDate), 0, 10);
+            $today = date('Y-m-d');
+            if ($recDateOnly !== $today) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    if ($level === 'Same Day +') {
+        if ($recordDate) {
+            $recDateOnly = substr(trim($recordDate), 0, 10);
+            $today = date('Y-m-d');
+
+            // Calculate difference in days between record date and today
+            $recTime = strtotime($recDateOnly);
+            $todayTime = strtotime($today);
+            $diffDays = ($todayTime - $recTime) / 86400; // Positive if record is in the past
+
+            // If the record date is today or in future, allowed
+            // If in past, allowed up to $days days
+            if ($diffDays > $days) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    return true;
+}

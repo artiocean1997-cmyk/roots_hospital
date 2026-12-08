@@ -1,0 +1,176 @@
+<?php
+// C:\xampp\htdocs\roots_hospital\modules\patients\edit.php
+$pageTitle = "Edit Patient Record";
+require_once __DIR__ . '/../../includes/header.php';
+
+$id = intval($_GET['id'] ?? 0);
+$res = mysqli_query($conn, "SELECT * FROM patients WHERE id = $id LIMIT 1");
+if (!$res || mysqli_num_rows($res) === 0) {
+    set_flash('danger', "Patient not found.");
+    header("Location: index.php");
+    exit();
+}
+$patient = mysqli_fetch_assoc($res);
+$error = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $name = clean_input($conn, $_POST['name'] ?? '');
+    $gender = clean_input($conn, $_POST['gender'] ?? 'Male');
+    $age = intval($_POST['age'] ?? 0);
+    $dob = clean_input($conn, $_POST['dob'] ?? '');
+    $phone = clean_input($conn, $_POST['phone'] ?? '');
+    $email = clean_input($conn, $_POST['email'] ?? '');
+    $address = clean_input($conn, $_POST['address'] ?? '');
+    $city = clean_input($conn, $_POST['city'] ?? 'Rajkot');
+    $blood_group = clean_input($conn, $_POST['blood_group'] ?? 'Unknown');
+    $medical_history = clean_input($conn, $_POST['medical_history'] ?? '');
+    $allergies = clean_input($conn, $_POST['allergies'] ?? '');
+    $emergency_contact = clean_input($conn, $_POST['emergency_contact'] ?? '');
+
+    if (empty($name) || empty($phone)) {
+        $error = "Patient Name and Contact Phone are required!";
+    } else {
+        $dobSql = $dob ? "'$dob'" : "NULL";
+        $ageSql = $age ?: "NULL";
+        $sql = "UPDATE patients SET 
+                name = '$name', 
+                gender = '$gender', 
+                age = $ageSql, 
+                dob = $dobSql, 
+                phone = '$phone', 
+                email = '$email', 
+                address = '$address', 
+                city = '$city', 
+                blood_group = '$blood_group', 
+                medical_history = '$medical_history', 
+                allergies = '$allergies', 
+                emergency_contact = '$emergency_contact' 
+                WHERE id = $id";
+
+        if (mysqli_query($conn, $sql)) {
+            set_flash('success', "Patient record updated successfully!");
+            header("Location: view.php?id=" . $id);
+            exit();
+        } else {
+            $error = "Database Error: " . mysqli_error($conn);
+        }
+    }
+}
+?>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="fw-bold mb-1 text-dark">Edit Patient Details</h4>
+        <p class="text-muted small mb-0">Update info for <?php echo htmlspecialchars($patient['name']); ?> (<?php echo htmlspecialchars($patient['patient_uid']); ?>)</p>
+    </div>
+    <a href="view.php?id=<?php echo $id; ?>" class="btn btn-outline-secondary">
+        <i class="fa-solid fa-arrow-left me-1"></i> Back to Profile
+    </a>
+</div>
+
+<?php if (!empty($error)): ?>
+    <div class="alert alert-danger py-2 small mb-4">
+        <i class="fa-solid fa-circle-exclamation me-2"></i> <?php echo $error; ?>
+    </div>
+<?php endif; ?>
+
+<form method="POST" action="">
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="content-card p-4">
+                <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">
+                    <i class="fa-solid fa-user-pen text-primary me-2"></i> Demographic Information
+                </h6>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Patient UID / UHID</label>
+                        <input type="text" class="form-control bg-light" value="<?php echo htmlspecialchars($patient['patient_uid']); ?>" readonly>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold text-muted">Full Name <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" value="<?php echo htmlspecialchars($patient['name']); ?>" required>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Gender</label>
+                        <select name="gender" class="form-select">
+                            <option value="Male" <?php echo ($patient['gender'] == 'Male') ? 'selected' : ''; ?>>Male</option>
+                            <option value="Female" <?php echo ($patient['gender'] == 'Female') ? 'selected' : ''; ?>>Female</option>
+                            <option value="Other" <?php echo ($patient['gender'] == 'Other') ? 'selected' : ''; ?>>Other</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Age (Years)</label>
+                        <input type="number" name="age" class="form-control" value="<?php echo htmlspecialchars($patient['age'] ?? ''); ?>" min="1" max="120">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Date of Birth</label>
+                        <input type="date" name="dob" class="form-control" value="<?php echo htmlspecialchars($patient['dob'] ?? ''); ?>">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-muted">Primary Phone <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light text-muted">+91</span>
+                            <input type="text" name="phone" class="form-control" value="<?php echo htmlspecialchars($patient['phone']); ?>" required>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-muted">Email Address</label>
+                        <input type="email" name="email" class="form-control" value="<?php echo htmlspecialchars($patient['email'] ?? ''); ?>">
+                    </div>
+
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold text-muted">Residential Address</label>
+                        <input type="text" name="address" class="form-control" value="<?php echo htmlspecialchars($patient['address'] ?? ''); ?>">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">City</label>
+                        <input type="text" name="city" class="form-control" value="<?php echo htmlspecialchars($patient['city'] ?? 'Rajkot'); ?>">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="content-card p-4">
+                <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">
+                    <i class="fa-solid fa-notes-medical text-danger me-2"></i> Clinical & Medical Alerts
+                </h6>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">Blood Group</label>
+                    <select name="blood_group" class="form-select">
+                        <?php 
+                        $bgs = ['Unknown','A+','A-','B+','B-','O+','O-','AB+','AB-'];
+                        foreach ($bgs as $bg) {
+                            $selected = ($patient['blood_group'] == $bg) ? 'selected' : '';
+                            echo "<option value='$bg' $selected>$bg</option>";
+                        }
+                        ?>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">Systemic Medical History</label>
+                    <textarea name="medical_history" class="form-control" rows="2"><?php echo htmlspecialchars($patient['medical_history'] ?? ''); ?></textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">Drug / Chemical Allergies</label>
+                    <textarea name="allergies" class="form-control" rows="2"><?php echo htmlspecialchars($patient['allergies'] ?? ''); ?></textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">Emergency Contact Number</label>
+                    <input type="text" name="emergency_contact" class="form-control" value="<?php echo htmlspecialchars($patient['emergency_contact'] ?? ''); ?>">
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+                    <i class="fa-solid fa-save me-1"></i> Update Patient
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>

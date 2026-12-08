@@ -1,0 +1,413 @@
+<?php
+// C:\xampp\htdocs\roots_hospital\includes\header.php
+if (!defined('BASE_URL')) {
+    require_once __DIR__ . '/../config/db.php';
+}
+check_auth();
+
+$currentPage = basename($_SERVER['PHP_SELF'], '.php');
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?php echo isset($pageTitle) ? htmlspecialchars($pageTitle) . ' | ' . APP_NAME : APP_NAME . ' - BestoSys Clone'; ?></title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons & FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bs-primary-rgb: 13, 110, 253;
+            --sidebar-width: 250px;
+            --topbar-height: 64px;
+            --brand-primary: #1062fe;
+            --brand-primary-dark: #0043ce;
+            --brand-accent: #0f62fe;
+            --brand-surface: #f4f7fb;
+            --brand-card-bg: #ffffff;
+            --brand-border: #e2e8f0;
+            --text-heading: #1e293b;
+            --text-muted: #64748b;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--brand-surface);
+            color: #334155;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Sidebar Styling */
+        .sidebar {
+            width: var(--sidebar-width);
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+            background: #ffffff;
+            border-right: 1px solid var(--brand-border);
+            z-index: 1040;
+            display: flex;
+            flex-direction: column;
+            transition: all 0.3s ease;
+        }
+
+        .sidebar-brand {
+            height: var(--topbar-height);
+            display: flex;
+            align-items: center;
+            padding: 0 1.5rem;
+            border-bottom: 1px solid var(--brand-border);
+            text-decoration: none;
+            gap: 12px;
+        }
+
+        .brand-icon-box {
+            width: 38px;
+            height: 38px;
+            background: linear-gradient(135deg, #1062fe, #0043ce);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-size: 1.1rem;
+            box-shadow: 0 4px 12px rgba(16, 98, 254, 0.25);
+        }
+
+        .sidebar-brand h5 {
+            font-size: 1.05rem;
+            font-weight: 700;
+            margin: 0;
+            color: #0f172a;
+            line-height: 1.2;
+        }
+
+        .sidebar-brand small {
+            font-size: 0.72rem;
+            color: #64748b;
+            display: block;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .sidebar-menu {
+            padding: 1rem 0.75rem;
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .menu-header {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.75px;
+            color: #94a3b8;
+            padding: 0.75rem 0.75rem 0.35rem;
+        }
+
+        .nav-link-custom {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0.65rem 0.85rem;
+            border-radius: 8px;
+            color: #475569;
+            font-weight: 500;
+            font-size: 0.92rem;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            margin-bottom: 3px;
+        }
+
+        .nav-link-custom i {
+            font-size: 1.1rem;
+            width: 22px;
+            text-align: center;
+            color: #64748b;
+            transition: all 0.2s ease;
+        }
+
+        .nav-link-custom:hover {
+            color: var(--brand-primary);
+            background: #eff6ff;
+        }
+
+        .nav-link-custom:hover i {
+            color: var(--brand-primary);
+        }
+
+        .nav-link-custom.active {
+            color: #ffffff;
+            background: linear-gradient(135deg, #1062fe, #0050e6);
+            font-weight: 600;
+            box-shadow: 0 4px 10px rgba(16, 98, 254, 0.28);
+        }
+
+        .nav-link-custom.active i {
+            color: #ffffff;
+        }
+
+        .sidebar-footer {
+            padding: 1rem;
+            border-top: 1px solid var(--brand-border);
+            background: #fafafa;
+        }
+
+        /* Topbar Header */
+        .topbar {
+            height: var(--topbar-height);
+            margin-left: var(--sidebar-width);
+            background: #ffffff;
+            border-bottom: 1px solid var(--brand-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 1020;
+        }
+
+        .main-wrapper {
+            margin-left: var(--sidebar-width);
+            padding: 1.8rem 2rem 3rem;
+            min-height: calc(100vh - var(--topbar-height));
+        }
+
+        /* Modern Cards */
+        .stat-card {
+            background: #ffffff;
+            border-radius: 14px;
+            border: 1px solid var(--brand-border);
+            padding: 1.4rem;
+            transition: transform 0.2s, box-shadow 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(149, 157, 165, 0.12);
+        }
+
+        .stat-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+        }
+
+        .content-card {
+            background: #ffffff;
+            border-radius: 14px;
+            border: 1px solid var(--brand-border);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+            overflow: hidden;
+            margin-bottom: 1.8rem;
+        }
+
+        .content-card-header {
+            padding: 1.1rem 1.4rem;
+            border-bottom: 1px solid var(--brand-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #ffffff;
+        }
+
+        .table-responsive {
+            border-radius: 0 0 14px 14px;
+        }
+
+        .table > :not(caption) > * > * {
+            padding: 0.85rem 1.2rem;
+            vertical-align: middle;
+        }
+
+        .badge-status {
+            font-size: 0.76rem;
+            font-weight: 600;
+            padding: 0.35rem 0.65rem;
+            border-radius: 6px;
+        }
+
+        /* Odontogram Tooth styling */
+        .tooth-btn {
+            width: 44px;
+            height: 52px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            margin: 2px;
+            border: 1.5px solid #cbd5e1;
+            background: #ffffff;
+            color: #334155;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .tooth-btn:hover {
+            border-color: var(--brand-primary);
+            color: var(--brand-primary);
+            background: #f0f7ff;
+        }
+
+        .tooth-btn.selected {
+            background: #1062fe !important;
+            color: #ffffff !important;
+            border-color: #0043ce !important;
+            box-shadow: 0 4px 10px rgba(16, 98, 254, 0.3);
+        }
+
+        /* Print styles */
+        @media print {
+            .sidebar, .topbar, .no-print, .btn, footer {
+                display: none !important;
+            }
+            .main-wrapper {
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .card {
+                border: none !important;
+                box-shadow: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+        <a href="<?php echo BASE_URL; ?>/index.php" class="sidebar-brand">
+            <div class="brand-icon-box">
+                <i class="fa-solid fa-tooth"></i>
+            </div>
+            <div>
+                <h5>Root Dental</h5>
+                <small>BestoSys Clinic</small>
+            </div>
+        </a>
+
+        <div class="sidebar-menu">
+            <div class="menu-header">Main Menu</div>
+            <a href="<?php echo BASE_URL; ?>/index.php" class="nav-link-custom <?php echo ($currentPage == 'index' || $currentPage == '') ? 'active' : ''; ?>">
+                <i class="fa-solid fa-chart-pie"></i>
+                <span>Dashboard</span>
+            </a>
+            <a href="<?php echo BASE_URL; ?>/modules/patients/index.php" class="nav-link-custom <?php echo strpos($_SERVER['REQUEST_URI'], '/patients') !== false ? 'active' : ''; ?>">
+                <i class="fa-solid fa-users"></i>
+                <span>Patients (EMR)</span>
+            </a>
+            <a href="<?php echo BASE_URL; ?>/modules/appointments/index.php" class="nav-link-custom <?php echo strpos($_SERVER['REQUEST_URI'], '/appointments') !== false ? 'active' : ''; ?>">
+                <i class="fa-regular fa-calendar-check"></i>
+                <span>Appointments</span>
+            </a>
+            <a href="<?php echo BASE_URL; ?>/modules/treatments/index.php" class="nav-link-custom <?php echo strpos($_SERVER['REQUEST_URI'], '/treatments') !== false ? 'active' : ''; ?>">
+                <i class="fa-solid fa-teeth-open"></i>
+                <span>Treatments & Chart</span>
+            </a>
+            <a href="<?php echo BASE_URL; ?>/modules/prescriptions/index.php" class="nav-link-custom <?php echo strpos($_SERVER['REQUEST_URI'], '/prescriptions') !== false ? 'active' : ''; ?>">
+                <i class="fa-solid fa-file-prescription"></i>
+                <span>Prescriptions (Rx)</span>
+            </a>
+
+            <div class="menu-header mt-3">Accounts & Store</div>
+            <a href="<?php echo BASE_URL; ?>/modules/billing/index.php" class="nav-link-custom <?php echo strpos($_SERVER['REQUEST_URI'], '/billing') !== false ? 'active' : ''; ?>">
+                <i class="fa-solid fa-file-invoice-dollar"></i>
+                <span>Invoices & Billing</span>
+            </a>
+            <a href="<?php echo BASE_URL; ?>/modules/inventory/index.php" class="nav-link-custom <?php echo strpos($_SERVER['REQUEST_URI'], '/inventory') !== false ? 'active' : ''; ?>">
+                <i class="fa-solid fa-boxes-stacked"></i>
+                <span>Inventory & Store</span>
+            </a>
+
+            <div class="menu-header mt-3">Analytics & Tools</div>
+            <a href="<?php echo BASE_URL; ?>/modules/reports/index.php" class="nav-link-custom <?php echo strpos($_SERVER['REQUEST_URI'], '/reports') !== false ? 'active' : ''; ?>">
+                <i class="fa-solid fa-chart-line"></i>
+                <span>Financial Reports</span>
+            </a>
+            <a href="<?php echo BASE_URL; ?>/modules/settings/index.php" class="nav-link-custom <?php echo strpos($_SERVER['REQUEST_URI'], '/settings') !== false ? 'active' : ''; ?>">
+                <i class="fa-solid fa-gear"></i>
+                <span>Clinic Settings</span>
+            </a>
+        </div>
+
+        <div class="sidebar-footer">
+            <div class="d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; font-weight: 700; font-size: 0.85rem;">
+                        DR
+                    </div>
+                    <div>
+                        <div class="fw-semibold text-dark" style="font-size: 0.85rem;"><?php echo htmlspecialchars($_SESSION['user_name'] ?? 'Dr. Root Dental'); ?></div>
+                        <div class="text-muted" style="font-size: 0.72rem;"><?php echo ucfirst(htmlspecialchars($_SESSION['user_role'] ?? 'Doctor')); ?></div>
+                    </div>
+                </div>
+                <a href="<?php echo BASE_URL; ?>/logout.php" class="btn btn-sm btn-outline-danger" title="Logout">
+                    <i class="fa-solid fa-power-off"></i>
+                </a>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Topbar Header -->
+    <header class="topbar">
+        <div class="d-flex align-items-center gap-3">
+            <span class="badge bg-light text-primary border px-3 py-2 fw-semibold">
+                <i class="fa-solid fa-hospital me-1"></i> Root Dental Hospital & Implant Centre
+            </span>
+            <span class="text-muted small d-none d-md-inline">
+                <i class="fa-regular fa-clock me-1"></i> <?php echo date('l, d F Y'); ?>
+            </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <a href="<?php echo BASE_URL; ?>/modules/appointments/create.php" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                <i class="fa-solid fa-plus me-1"></i> Book Slot
+            </a>
+            <a href="<?php echo BASE_URL; ?>/modules/patients/create.php" class="btn btn-sm btn-primary rounded-pill px-3">
+                <i class="fa-solid fa-user-plus me-1"></i> New Patient
+            </a>
+            <div class="dropdown ms-2">
+                <button class="btn btn-light btn-sm border rounded-circle" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="width: 36px; height: 36px;">
+                    <i class="fa-regular fa-bell text-secondary"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0" style="min-width: 250px;">
+                    <li class="dropdown-header text-uppercase fw-bold text-muted" style="font-size: 0.75rem;">System Notifications</li>
+                    <li><a class="dropdown-item py-2 small" href="#"><i class="fa-solid fa-circle-info text-primary me-2"></i>Welcome to Root Dental EMR</a></li>
+                    <li><a class="dropdown-item py-2 small" href="<?php echo BASE_URL; ?>/modules/appointments/index.php"><i class="fa-regular fa-calendar-check text-success me-2"></i>Check today's scheduled visits</a></li>
+                </ul>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Page Wrapper Start -->
+    <main class="main-wrapper">
+        <?php 
+        $flash = get_flash();
+        if ($flash): 
+        ?>
+            <div class="alert alert-<?php echo htmlspecialchars($flash['type']); ?> alert-dismissible fade show shadow-sm mb-4" role="alert">
+                <div class="d-flex align-items-center">
+                    <i class="fa-solid fa-circle-check me-2 fs-5"></i>
+                    <div><?php echo $flash['message']; ?></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        <?php endif; ?>

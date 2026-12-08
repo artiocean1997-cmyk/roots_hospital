@@ -1,0 +1,247 @@
+<?php
+// C:\xampp\htdocs\roots_hospital\index.php
+$pageTitle = "Dashboard Overview";
+require_once __DIR__ . '/includes/header.php';
+
+// Fetch quick counters
+$totalPatientsRes = mysqli_query($conn, "SELECT COUNT(*) as cnt FROM patients");
+$totalPatients = mysqli_fetch_assoc($totalPatientsRes)['cnt'] ?? 0;
+
+$today = date('Y-m-d');
+$todayAppointmentsRes = mysqli_query($conn, "SELECT COUNT(*) as cnt FROM appointments WHERE appointment_date = '$today'");
+$todayAppointments = mysqli_fetch_assoc($todayAppointmentsRes)['cnt'] ?? 0;
+
+$totalRevenueRes = mysqli_query($conn, "SELECT SUM(paid_amount) as total_paid, SUM(due_amount) as total_due FROM invoices");
+$revRow = mysqli_fetch_assoc($totalRevenueRes);
+$totalRevenue = $revRow['total_paid'] ?? 0;
+$totalDue = $revRow['total_due'] ?? 0;
+
+// Fetch upcoming / today's appointments
+$appQuery = "SELECT a.*, p.name as patient_name, p.phone as patient_phone, p.patient_uid 
+             FROM appointments a 
+             LEFT JOIN patients p ON a.patient_id = p.id 
+             ORDER BY a.appointment_date DESC, a.start_time ASC 
+             LIMIT 6";
+$appResult = mysqli_query($conn, $appQuery);
+
+// Fetch recent patients
+$patQuery = "SELECT * FROM patients ORDER BY id DESC LIMIT 5";
+$patResult = mysqli_query($conn, $patQuery);
+?>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="fw-bold mb-1 text-dark">Clinic Dashboard</h4>
+        <p class="text-muted small mb-0">Overview of appointments, patients, and revenue in Root Dental Hospital.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="<?php echo BASE_URL; ?>/modules/patients/create.php" class="btn btn-sm btn-primary">
+            <i class="fa-solid fa-user-plus me-1"></i> Add Patient
+        </a>
+        <a href="<?php echo BASE_URL; ?>/modules/billing/create.php" class="btn btn-sm btn-outline-success">
+            <i class="fa-solid fa-file-invoice-dollar me-1"></i> Create Bill
+        </a>
+    </div>
+</div>
+
+<!-- Stat Metric Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">Total Patients</span>
+                    <h3 class="fw-bold my-1 text-dark"><?php echo number_format($totalPatients); ?></h3>
+                    <span class="text-success small fw-medium"><i class="fa-solid fa-arrow-trend-up"></i> Active registered</span>
+                </div>
+                <div class="stat-icon bg-primary-subtle text-primary">
+                    <i class="fa-solid fa-users"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">Today's Visits</span>
+                    <h3 class="fw-bold my-1 text-primary"><?php echo number_format($todayAppointments); ?></h3>
+                    <span class="text-muted small"><?php echo date('d M, Y'); ?></span>
+                </div>
+                <div class="stat-icon bg-info-subtle text-info">
+                    <i class="fa-regular fa-calendar-check"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">Total Collection</span>
+                    <h3 class="fw-bold my-1 text-success">₹<?php echo number_format($totalRevenue, 2); ?></h3>
+                    <span class="text-success small"><i class="fa-solid fa-shield-heart"></i> Received payments</span>
+                </div>
+                <div class="stat-icon bg-success-subtle text-success">
+                    <i class="fa-solid fa-indian-rupee-sign"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">Pending Balance</span>
+                    <h3 class="fw-bold my-1 text-danger">₹<?php echo number_format($totalDue, 2); ?></h3>
+                    <span class="text-danger small"><i class="fa-solid fa-clock-rotate-left"></i> Patient dues</span>
+                </div>
+                <div class="stat-icon bg-danger-subtle text-danger">
+                    <i class="fa-solid fa-receipt"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Two Column Layout: Appointments & Recent Patients -->
+<div class="row g-4">
+    <!-- Appointments Feed -->
+    <div class="col-12 col-lg-7">
+        <div class="content-card">
+            <div class="content-card-header">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-regular fa-calendar-days text-primary fs-5"></i>
+                    <h6 class="fw-bold mb-0">Scheduled Appointments</h6>
+                </div>
+                <a href="<?php echo BASE_URL; ?>/modules/appointments/index.php" class="btn btn-sm btn-link text-decoration-none">View All</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr class="small text-muted text-uppercase">
+                            <th>Patient</th>
+                            <th>Time / Date</th>
+                            <th>Chair / Purpose</th>
+                            <th>Status</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if ($appResult && mysqli_num_rows($appResult) > 0): ?>
+                            <?php while ($app = mysqli_fetch_assoc($appResult)): ?>
+                                <tr>
+                                    <td>
+                                        <div class="fw-bold text-dark"><?php echo htmlspecialchars($app['patient_name'] ?? 'Walk-in'); ?></div>
+                                        <div class="text-muted small"><?php echo htmlspecialchars($app['patient_phone'] ?? '-'); ?></div>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold"><?php echo date('h:i A', strtotime($app['start_time'])); ?></div>
+                                        <div class="text-muted small"><?php echo date('d M Y', strtotime($app['appointment_date'])); ?></div>
+                                    </td>
+                                    <td>
+                                        <div class="small fw-semibold text-truncate" style="max-width: 160px;"><?php echo htmlspecialchars($app['purpose']); ?></div>
+                                        <span class="badge bg-secondary-subtle text-secondary small">Chair #<?php echo $app['chair_no'] ?? 1; ?></span>
+                                    </td>
+                                    <td>
+                                        <?php 
+                                        $badgeClass = 'bg-secondary';
+                                        if ($app['status'] == 'Confirmed') $badgeClass = 'bg-primary';
+                                        if ($app['status'] == 'Completed') $badgeClass = 'bg-success';
+                                        if ($app['status'] == 'In-Progress') $badgeClass = 'bg-warning text-dark';
+                                        if ($app['status'] == 'Cancelled') $badgeClass = 'bg-danger';
+                                        ?>
+                                        <span class="badge <?php echo $badgeClass; ?> badge-status"><?php echo $app['status']; ?></span>
+                                    </td>
+                                    <td class="text-end">
+                                        <a href="<?php echo BASE_URL; ?>/modules/appointments/edit.php?id=<?php echo $app['id']; ?>" class="btn btn-sm btn-light border" title="Edit">
+                                            <i class="fa-regular fa-pen-to-square"></i>
+                                        </a>
+                                    </td>
+                                </tr>
+                            <?php endwhile; ?>
+                        <?php else: ?>
+                            <tr>
+                                <td colspan="5" class="text-center py-4 text-muted">No appointments found.</td>
+                            </tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Patients -->
+    <div class="col-12 col-lg-5">
+        <div class="content-card">
+            <div class="content-card-header">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-user-injured text-primary fs-5"></i>
+                    <h6 class="fw-bold mb-0">Recent Registered Patients</h6>
+                </div>
+                <a href="<?php echo BASE_URL; ?>/modules/patients/index.php" class="btn btn-sm btn-link text-decoration-none">View EMR</a>
+            </div>
+            <div class="list-group list-group-flush">
+                <?php if ($patResult && mysqli_num_rows($patResult) > 0): ?>
+                    <?php while ($pat = mysqli_fetch_assoc($patResult)): ?>
+                        <div class="list-group-item d-flex align-items-center justify-content-between p-3">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="stat-icon bg-light text-primary border" style="width: 40px; height: 40px; font-size: 1rem;">
+                                    <i class="fa-solid fa-user"></i>
+                                </div>
+                                <div>
+                                    <div class="fw-bold text-dark">
+                                        <a href="<?php echo BASE_URL; ?>/modules/patients/view.php?id=<?php echo $pat['id']; ?>" class="text-dark text-decoration-none">
+                                            <?php echo htmlspecialchars($pat['name']); ?>
+                                        </a>
+                                    </div>
+                                    <div class="text-muted small">
+                                        <span class="badge bg-light text-secondary border me-1"><?php echo htmlspecialchars($pat['patient_uid']); ?></span>
+                                        <?php echo htmlspecialchars($pat['phone']); ?> • <?php echo $pat['age']; ?> Yrs (<?php echo $pat['gender']; ?>)
+                                    </div>
+                                </div>
+                            </div>
+                            <a href="<?php echo BASE_URL; ?>/modules/patients/view.php?id=<?php echo $pat['id']; ?>" class="btn btn-sm btn-light border rounded-circle" title="View Patient Details">
+                                <i class="fa-solid fa-chevron-right text-muted"></i>
+                            </a>
+                        </div>
+                    <?php endwhile; ?>
+                <?php else: ?>
+                    <div class="p-4 text-center text-muted">No patients registered yet.</div>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <!-- Quick Launch Shortcuts -->
+        <div class="content-card p-3">
+            <div class="fw-bold mb-2 small text-uppercase text-muted">Quick Practice Shortcuts</div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <a href="<?php echo BASE_URL; ?>/modules/treatments/chart.php" class="btn btn-light border w-100 text-start py-2 small fw-semibold">
+                        <i class="fa-solid fa-teeth text-primary me-2"></i> Dental Chart
+                    </a>
+                </div>
+                <div class="col-6">
+                    <a href="<?php echo BASE_URL; ?>/modules/prescriptions/create.php" class="btn btn-light border w-100 text-start py-2 small fw-semibold">
+                        <i class="fa-solid fa-pills text-success me-2"></i> Write Rx
+                    </a>
+                </div>
+                <div class="col-6">
+                    <a href="<?php echo BASE_URL; ?>/modules/billing/create.php" class="btn btn-light border w-100 text-start py-2 small fw-semibold">
+                        <i class="fa-solid fa-file-invoice text-info me-2"></i> New Invoice
+                    </a>
+                </div>
+                <div class="col-6">
+                    <a href="<?php echo BASE_URL; ?>/modules/inventory/index.php" class="btn btn-light border w-100 text-start py-2 small fw-semibold">
+                        <i class="fa-solid fa-box text-warning me-2"></i> Dental Stock
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php require_once __DIR__ . '/includes/footer.php'; ?>

@@ -1,0 +1,140 @@
+<?php
+// C:\xampp\htdocs\roots_hospital\modules\appointments\index.php
+$pageTitle = "Appointments Schedule";
+require_once __DIR__ . '/../../includes/header.php';
+
+$filter_date = isset($_GET['date']) ? clean_input($conn, $_GET['date']) : date('Y-m-d');
+$filter_status = isset($_GET['status']) ? clean_input($conn, $_GET['status']) : '';
+
+$where = "WHERE a.appointment_date = '$filter_date'";
+if (!empty($filter_status)) {
+    $where .= " AND a.status = '$filter_status'";
+}
+
+$sql = "SELECT a.*, p.name as patient_name, p.phone as patient_phone, p.patient_uid, u.name as doctor_name 
+        FROM appointments a 
+        LEFT JOIN patients p ON a.patient_id = p.id 
+        LEFT JOIN users u ON a.doctor_id = u.id 
+        $where 
+        ORDER BY a.start_time ASC";
+$result = mysqli_query($conn, $sql);
+?>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="fw-bold mb-1 text-dark">Appointments & Day Schedule</h4>
+        <p class="text-muted small mb-0">Manage clinical time slots, chair allocation, and patient queues.</p>
+    </div>
+    <a href="create.php" class="btn btn-primary">
+        <i class="fa-solid fa-plus me-1"></i> Book Appointment
+    </a>
+</div>
+
+<!-- Filter Bar -->
+<div class="content-card p-3 mb-4">
+    <form method="GET" action="" class="row g-2 align-items-center">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold text-muted mb-1">Appointment Date</label>
+            <input type="date" name="date" class="form-control" value="<?php echo htmlspecialchars($filter_date); ?>">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold text-muted mb-1">Status Filter</label>
+            <select name="status" class="form-select">
+                <option value="">All Statuses</option>
+                <option value="Scheduled" <?php echo ($filter_status == 'Scheduled') ? 'selected' : ''; ?>>Scheduled</option>
+                <option value="Confirmed" <?php echo ($filter_status == 'Confirmed') ? 'selected' : ''; ?>>Confirmed</option>
+                <option value="In-Progress" <?php echo ($filter_status == 'In-Progress') ? 'selected' : ''; ?>>In-Progress</option>
+                <option value="Completed" <?php echo ($filter_status == 'Completed') ? 'selected' : ''; ?>>Completed</option>
+                <option value="Cancelled" <?php echo ($filter_status == 'Cancelled') ? 'selected' : ''; ?>>Cancelled</option>
+            </select>
+        </div>
+        <div class="col-md-auto align-self-end">
+            <button type="submit" class="btn btn-primary">Apply Filter</button>
+            <a href="index.php?date=<?php echo date('Y-m-d'); ?>" class="btn btn-outline-secondary">Today</a>
+        </div>
+    </form>
+</div>
+
+<!-- Appointments List -->
+<div class="content-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr class="small text-muted text-uppercase">
+                    <th>Time Slot</th>
+                    <th>Chair</th>
+                    <th>Patient Name & UID</th>
+                    <th>Contact Phone</th>
+                    <th>Consultation Purpose</th>
+                    <th>Doctor</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if ($result && mysqli_num_rows($result) > 0): ?>
+                    <?php while ($row = mysqli_fetch_assoc($result)): ?>
+                        <tr>
+                            <td>
+                                <div class="fw-bold text-dark"><i class="fa-regular fa-clock text-primary me-1"></i><?php echo date('h:i A', strtotime($row['start_time'])); ?></div>
+                                <div class="text-muted small">to <?php echo date('h:i A', strtotime($row['end_time'])); ?></div>
+                            </td>
+                            <td>
+                                <span class="badge bg-secondary-subtle text-secondary fw-bold px-2 py-1">
+                                    Chair #<?php echo $row['chair_no'] ?? 1; ?>
+                                </span>
+                            </td>
+                            <td>
+                                <div class="fw-bold text-dark">
+                                    <a href="../../modules/patients/view.php?id=<?php echo $row['patient_id']; ?>" class="text-dark text-decoration-none">
+                                        <?php echo htmlspecialchars($row['patient_name'] ?? 'Walk-in Patient'); ?>
+                                    </a>
+                                </div>
+                                <span class="badge bg-light text-muted border small"><?php echo htmlspecialchars($row['patient_uid'] ?? '-'); ?></span>
+                            </td>
+                            <td>
+                                <span class="fw-semibold text-dark"><?php echo htmlspecialchars($row['patient_phone'] ?? '-'); ?></span>
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark"><?php echo htmlspecialchars($row['purpose']); ?></div>
+                                <small class="text-muted"><?php echo htmlspecialchars($row['notes'] ?: ''); ?></small>
+                            </td>
+                            <td>
+                                <span class="text-dark small fw-semibold"><?php echo htmlspecialchars($row['doctor_name'] ?? 'Dr. Root Dental'); ?></span>
+                            </td>
+                            <td>
+                                <?php 
+                                $statusBadge = 'bg-secondary';
+                                if ($row['status'] == 'Confirmed') $statusBadge = 'bg-primary';
+                                if ($row['status'] == 'Completed') $statusBadge = 'bg-success';
+                                if ($row['status'] == 'In-Progress') $statusBadge = 'bg-warning text-dark';
+                                if ($row['status'] == 'Cancelled') $statusBadge = 'bg-danger';
+                                ?>
+                                <span class="badge <?php echo $statusBadge; ?> badge-status"><?php echo $row['status']; ?></span>
+                            </td>
+                            <td class="text-end">
+                                <div class="btn-group btn-group-sm">
+                                    <a href="edit.php?id=<?php echo $row['id']; ?>" class="btn btn-outline-secondary" title="Change Status / Edit">
+                                        <i class="fa-regular fa-pen-to-square"></i>
+                                    </a>
+                                    <a href="../../modules/patients/view.php?id=<?php echo $row['patient_id']; ?>" class="btn btn-outline-primary" title="View Patient Profile">
+                                        <i class="fa-solid fa-folder-open"></i> EMR
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endwhile; ?>
+                <?php else: ?>
+                    <tr>
+                        <td colspan="8" class="text-center py-5 text-muted">
+                            <i class="fa-regular fa-calendar-xmark fs-2 d-block mb-2 text-secondary"></i>
+                            No appointments scheduled for <?php echo date('d F Y', strtotime($filter_date)); ?>.
+                        </td>
+                    </tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>

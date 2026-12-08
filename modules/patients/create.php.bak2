@@ -1,0 +1,164 @@
+<?php
+// C:\xampp\htdocs\roots_hospital\modules\patients\create.php
+require_once __DIR__ . '/../../config/db.php';
+check_auth();
+
+$error = '';
+// Generate unique Patient UID
+$uniqueNum = rand(1004, 9999);
+$defaultUid = "RD-" . $uniqueNum;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $patient_uid = clean_input($conn, $_POST['patient_uid'] ?? $defaultUid);
+    $name = clean_input($conn, $_POST['name'] ?? '');
+    $gender = clean_input($conn, $_POST['gender'] ?? 'Male');
+    $age = intval($_POST['age'] ?? 0);
+    $dob = clean_input($conn, $_POST['dob'] ?? '');
+    $phone = clean_input($conn, $_POST['phone'] ?? '');
+    $email = clean_input($conn, $_POST['email'] ?? '');
+    $address = clean_input($conn, $_POST['address'] ?? '');
+    $city = clean_input($conn, $_POST['city'] ?? 'Rajkot');
+    $blood_group = clean_input($conn, $_POST['blood_group'] ?? 'Unknown');
+    $medical_history = clean_input($conn, $_POST['medical_history'] ?? '');
+    $allergies = clean_input($conn, $_POST['allergies'] ?? '');
+    $emergency_contact = clean_input($conn, $_POST['emergency_contact'] ?? '');
+
+    if (empty($name) || empty($phone)) {
+        $error = "Patient Name and Contact Phone are required!";
+    } else {
+        $sql = "INSERT INTO patients (patient_uid, name, gender, age, dob, phone, email, address, city, blood_group, medical_history, allergies, emergency_contact) 
+                VALUES ('$patient_uid', '$name', '$gender', " . ($age ?: "NULL") . ", " . ($dob ? "'$dob'" : "NULL") . ", '$phone', '$email', '$address', '$city', '$blood_group', '$medical_history', '$allergies', '$emergency_contact')";
+
+        if (mysqli_query($conn, $sql)) {
+            $insertedId = mysqli_insert_id($conn);
+            set_flash('success', "Patient <strong>$name</strong> ($patient_uid) registered successfully!");
+            header("Location: view.php?id=" . $insertedId);
+            exit();
+        } else {
+            $error = "Database Error: " . mysqli_error($conn);
+        }
+    }
+}
+
+$pageTitle = "Register New Patient";
+require_once __DIR__ . '/../../includes/header.php';
+?>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="fw-bold mb-1 text-dark">Register New Patient</h4>
+        <p class="text-muted small mb-0">Create digital outpatient record with medical alerts & demographics.</p>
+    </div>
+    <a href="index.php" class="btn btn-outline-secondary">
+        <i class="fa-solid fa-arrow-left me-1"></i> Back to Directory
+    </a>
+</div>
+
+<?php if (!empty($error)): ?>
+    <div class="alert alert-danger py-2 small mb-4">
+        <i class="fa-solid fa-circle-exclamation me-2"></i> <?php echo $error; ?>
+    </div>
+<?php endif; ?>
+
+<form method="POST" action="">
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="content-card p-4">
+                <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">
+                    <i class="fa-solid fa-id-card text-primary me-2"></i> Basic Demographics
+                </h6>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Patient UID / UHID</label>
+                        <input type="text" name="patient_uid" class="form-control fw-bold text-primary" value="<?php echo htmlspecialchars($defaultUid); ?>" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold text-muted">Full Name <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" placeholder="e.g. Ramesh Patel" required>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Gender</label>
+                        <select name="gender" class="form-select">
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Age (Years)</label>
+                        <input type="number" name="age" class="form-control" placeholder="e.g. 35" min="1" max="120">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Date of Birth</label>
+                        <input type="date" name="dob" class="form-control">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-muted">Primary Phone <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light text-muted">+91</span>
+                            <input type="text" name="phone" class="form-control" placeholder="10-digit mobile number" required>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-muted">Email Address</label>
+                        <input type="email" name="email" class="form-control" placeholder="patient@example.com">
+                    </div>
+
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold text-muted">Residential Address</label>
+                        <input type="text" name="address" class="form-control" placeholder="Street, Flat/House No., Area">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">City</label>
+                        <input type="text" name="city" class="form-control" value="Rajkot">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="content-card p-4">
+                <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">
+                    <i class="fa-solid fa-notes-medical text-danger me-2"></i> Clinical & Medical Alerts
+                </h6>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">Blood Group</label>
+                    <select name="blood_group" class="form-select">
+                        <option value="Unknown">Unknown</option>
+                        <option value="A+">A+</option>
+                        <option value="A-">A-</option>
+                        <option value="B+">B+</option>
+                        <option value="B-">B-</option>
+                        <option value="O+">O+</option>
+                        <option value="O-">O-</option>
+                        <option value="AB+">AB+</option>
+                        <option value="AB-">AB-</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">Systemic Medical History</label>
+                    <textarea name="medical_history" class="form-control" rows="2" placeholder="e.g. Hypertension, Diabetes, Cardiac Stent, Asthma"></textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">Drug / Chemical Allergies</label>
+                    <textarea name="allergies" class="form-control" rows="2" placeholder="e.g. Penicillin, NSAIDs, Sulfa Drugs, Local Anesthesia"></textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">Emergency Contact Number</label>
+                    <input type="text" name="emergency_contact" class="form-control" placeholder="Relative / Guardian phone">
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+                    <i class="fa-solid fa-check me-1"></i> Register Patient
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>
