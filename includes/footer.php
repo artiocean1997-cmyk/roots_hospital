@@ -12,6 +12,16 @@
 
     <!-- Global Download PDF Helper Function -->
     <script>
+    // Safety: ensure APP_BASE_URL exists even if a page skipped header.php
+    if (typeof window.appUrl !== 'function') {
+        window.APP_BASE_URL = <?php echo json_encode(defined('BASE_URL') ? BASE_URL : ''); ?>;
+        window.appUrl = function(path) {
+            const base = window.APP_BASE_URL || '';
+            const clean = String(path || '').replace(/^\/+/, '');
+            return clean ? (base + '/' + clean) : (base || '/');
+        };
+    }
+
     function downloadTableAsPDF(elementSelector, filename = 'document.pdf', docTitle = 'Roots Dental Clinic') {
         const el = document.querySelector(elementSelector);
         if (!el) {
@@ -112,22 +122,23 @@
         const newStatus = checkboxEl.checked ? 1 : 0;
         const previousStatus = !checkboxEl.checked;
 
-        // Base URL determination
-        let baseUrl = '<?php echo BASE_URL; ?>';
-        if (!baseUrl || baseUrl === '') {
-            baseUrl = window.location.origin + '/roots_hospital';
-        }
-
         const formData = new FormData();
         formData.append('table', table);
         formData.append('id', id);
         formData.append('status', newStatus);
 
-        fetch(`${baseUrl}/api/toggle-status`, {
+        fetch(window.appUrl('api/toggle-status'), {
             method: 'POST',
-            body: formData
+            body: formData,
+            credentials: 'same-origin'
         })
-        .then(res => res.json())
+        .then(async res => {
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data) {
+                throw new Error(data && data.message ? data.message : 'Request failed');
+            }
+            return data;
+        })
         .then(data => {
             if (data.status === 'success') {
                 showToast(data.message || 'Status updated successfully', 'success');
@@ -277,18 +288,14 @@
                 const val = (newText || '').trim();
                 if (!tableName || !val) return;
 
-                let appBaseUrl = '<?php echo BASE_URL; ?>';
-                if (!appBaseUrl || appBaseUrl === '') {
-                    appBaseUrl = window.location.origin + '/roots_hospital';
-                }
-
                 const fd = new FormData();
                 fd.append('table', tableName);
                 fd.append('name', val);
 
-                fetch(`${appBaseUrl}/api/quick-add-master`, {
+                fetch(window.appUrl('api/quick-add-master'), {
                     method: 'POST',
-                    body: fd
+                    body: fd,
+                    credentials: 'same-origin'
                 })
                 .then(res => res.json())
                 .then(data => {
@@ -543,7 +550,6 @@
             if (!searchInput || !resultsBox) return;
 
             let debounceTimer = null;
-            const baseUrl = <?php echo json_encode(BASE_URL); ?>;
 
             function hideResults() {
                 resultsBox.classList.add('d-none');
@@ -563,14 +569,14 @@
                 }
                 debounceTimer = setTimeout(async () => {
                     try {
-                        const res = await fetch(`${baseUrl}/patients/ajax-search?q=${encodeURIComponent(q)}`);
+                        const res = await fetch(window.appUrl('patients/ajax-search') + `?q=${encodeURIComponent(q)}`);
                         const data = await res.json();
                         if (!Array.isArray(data) || data.length === 0) {
                             resultsBox.innerHTML = '<div class="dropdown-item-text text-muted small py-2">No patients found</div>';
                         } else {
                             resultsBox.innerHTML = data.map(p => {
                                 const meta = [p.patient_code, p.phone].filter(Boolean).join(' • ');
-                                return `<a href="${baseUrl}/patients/view?id=${p.id}" class="dropdown-item py-2 border-bottom">
+                                return `<a href="${window.appUrl('patients/view')}?id=${p.id}" class="dropdown-item py-2 border-bottom">
                                     <div class="fw-semibold small text-dark">${escapeHtml(p.name)}</div>
                                     ${meta ? `<div class="text-muted small">${escapeHtml(meta)}</div>` : ''}
                                 </a>`;

@@ -87,6 +87,20 @@ function check_admin()
     }
 }
 
+/**
+ * Build an app-root URL that works on both local (/roots_hospital) and live (domain root).
+ * Pass path without leading slash, e.g. app_url('api/toggle-status').
+ */
+function app_url($path = '')
+{
+    $base = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
+    $path = ltrim((string) $path, '/');
+    if ($path === '') {
+        return $base === '' ? '/' : $base;
+    }
+    return ($base === '' ? '' : $base) . '/' . $path;
+}
+
 // Sanitize string helper
 function clean_input($conn, $data)
 {

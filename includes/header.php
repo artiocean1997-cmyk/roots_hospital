@@ -42,6 +42,16 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- External Stylesheet -->
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo @filemtime(__DIR__ . '/../assets/css/style.css') ?: time(); ?>">
+    <script>
+        // Single source of truth for JS fetch/ajax paths.
+        // Live: '' (domain root). Local: '/roots_hospital'. Never invent /roots_hospital on live.
+        window.APP_BASE_URL = <?php echo json_encode(BASE_URL); ?>;
+        window.appUrl = function(path) {
+            const base = window.APP_BASE_URL || '';
+            const clean = String(path || '').replace(/^\/+/, '');
+            return clean ? (base + '/' + clean) : (base || '/');
+        };
+    </script>
 </head>
 
 <body class="<?php echo $isSettingsPage ? 'settings-menu-open' : ''; ?>" data-primary-color="<?php echo htmlspecialchars($themePrimaryColor); ?>" data-secondary-color="<?php echo htmlspecialchars($themeSecondaryColor); ?>">
