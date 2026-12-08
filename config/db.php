@@ -11,15 +11,6 @@ if (!ob_get_level()) {
     ob_start();
 }
 
-// Custom session save path inside roots_hospital/sessions or system temp to avoid xampp permission issues
-$sessionPath = __DIR__ . '/../sessions';
-if (!file_exists($sessionPath)) {
-    @mkdir($sessionPath, 0777, true);
-}
-if (is_dir($sessionPath) && is_writable($sessionPath)) {
-    session_save_path($sessionPath);
-}
-
 if (session_status() === PHP_SESSION_NONE) {
     @session_start();
 }
