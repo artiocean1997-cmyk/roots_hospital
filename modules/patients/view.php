@@ -2145,7 +2145,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                 </div>
                                 <div class="emr-contact-list">
                                     <div><span class="item-label">Source Type:</span> <span><?php echo htmlspecialchars(!empty($patient['source_type']) ? $patient['source_type'] : '-'); ?></span></div>
-                                    <div><span class="item-label">Source Name:</span> <span><?php echo htmlspecialchars(!empty($patient['source_name']) ? $patient['source_name'] : '-'); ?></span></div>
+                                    <div><span class="item-label">Source Name:</span> <span><?php echo htmlspecialchars(resolve_patient_source_name($conn, $patient['source_type'] ?? '', $patient['source_name'] ?? '')); ?></span></div>
                                 </div>
                                 <?php if ($pendingAmount > 0): ?>
                                     <div class="emr-pending-highlight">

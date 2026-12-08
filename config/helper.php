@@ -101,6 +101,62 @@ function app_url($path = '')
     return ($base === '' ? '' : $base) . '/' . $path;
 }
 
+/**
+ * Resolve patient source_name (often stored as related table ID) to a display name.
+ * - Ref by External Drs/Other → patient_referrals.referral_name
+ * - Ref by Internal Drs/Staff → doctors name
+ * - Ref by Patient → patients.name
+ */
+function resolve_patient_source_name($conn, $sourceType, $sourceName)
+{
+    $rawType = trim((string) $sourceType);
+    $rawName = trim((string) $sourceName);
+    if ($rawName === '') {
+        return '-';
+    }
+
+    // Already a readable name (legacy / free-text source)
+    if (!ctype_digit($rawName)) {
+        return $rawName;
+    }
+
+    $refId = intval($rawName);
+    if ($refId <= 0 || !$conn) {
+        return $rawName;
+    }
+
+    $typeLower = strtolower($rawType);
+    $isPatient = ($rawType === '2' || strpos($typeLower, 'patient') !== false);
+    $isInternal = ($rawType === '3' || strpos($typeLower, 'internal') !== false);
+    $isExternal = ($rawType === '1' || strpos($typeLower, 'external') !== false);
+
+    if ($isPatient) {
+        $rQ = @mysqli_query($conn, "SELECT name, patient_code, phone FROM patients WHERE id = {$refId} LIMIT 1");
+        if ($rQ && ($rRow = mysqli_fetch_assoc($rQ)) && !empty($rRow['name'])) {
+            $extra = trim(($rRow['patient_code'] ?? '') . (!empty($rRow['phone']) ? ((!empty($rRow['patient_code']) ? ' - ' : '') . $rRow['phone']) : ''));
+            return $rRow['name'] . ($extra !== '' ? ' (' . $extra . ')' : '');
+        }
+    } elseif ($isInternal) {
+        $rQ = @mysqli_query($conn, "SELECT first_name, middle_name, surname, role FROM doctors WHERE id = {$refId} LIMIT 1");
+        if ($rQ && ($rRow = mysqli_fetch_assoc($rQ))) {
+            $docName = trim(($rRow['first_name'] ?? '') . ' ' . ($rRow['middle_name'] ?? '') . ' ' . ($rRow['surname'] ?? ''));
+            $docName = preg_replace('/\s+/', ' ', $docName);
+            if ($docName !== '') {
+                $roleTag = !empty($rRow['role']) ? ' (' . $rRow['role'] . ')' : '';
+                return $docName . $roleTag;
+            }
+        }
+    } elseif ($isExternal) {
+        $rQ = @mysqli_query($conn, "SELECT referral_name, mobile FROM patient_referrals WHERE id = {$refId} LIMIT 1");
+        if ($rQ && ($rRow = mysqli_fetch_assoc($rQ)) && !empty($rRow['referral_name'])) {
+            $mobile = trim($rRow['mobile'] ?? '');
+            return $rRow['referral_name'] . ($mobile !== '' ? ' (' . $mobile . ')' : '');
+        }
+    }
+
+    return $rawName;
+}
+
 // Sanitize string helper
 function clean_input($conn, $data)
 {

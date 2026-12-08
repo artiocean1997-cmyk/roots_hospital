@@ -573,9 +573,13 @@ require_once __DIR__ . '/../../includes/header.php';
                                 <select name="source_name" id="source_name_patient" class="outline-select source-input-field" disabled>
                                     <option value="">Select Patient</option>
                                     <?php foreach ($allPatientsList as $pt): ?>
-                                        <?php $ptExtra = trim(($pt['patient_code'] ?? '') . ($pt['phone'] ? ((!empty($pt['patient_code']) ? ' - ' : '') . $pt['phone']) : ''));
-                                        $ptLabel = htmlspecialchars($pt['name'] . ($ptExtra !== '' ? ' (' . $ptExtra . ')' : '')); ?>
-                                        <option value="<?php echo $pt['id']; ?>" <?php echo ($patient['source_name'] ?? '') === $ptLabel ? 'selected' : ''; ?>><?php echo $ptLabel; ?></option>
+                                        <?php
+                                        $ptExtra = trim(($pt['patient_code'] ?? '') . ($pt['phone'] ? ((!empty($pt['patient_code']) ? ' - ' : '') . $pt['phone']) : ''));
+                                        $ptLabel = htmlspecialchars($pt['name'] . ($ptExtra !== '' ? ' (' . $ptExtra . ')' : ''));
+                                        $savedSrc = (string)($patient['source_name'] ?? '');
+                                        $isPtSel = ($savedSrc === (string)$pt['id'] || $savedSrc === $pt['name'] || $savedSrc === html_entity_decode($ptLabel, ENT_QUOTES));
+                                        ?>
+                                        <option value="<?php echo $pt['id']; ?>" <?php echo $isPtSel ? 'selected' : ''; ?>><?php echo $ptLabel; ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
@@ -590,8 +594,10 @@ require_once __DIR__ . '/../../includes/header.php';
                                         $dName = trim($doc['first_name'] . ' ' . $doc['surname']);
                                         $roleTag = !empty($doc['role']) ? ' (' . $doc['role'] . ')' : '';
                                         $dLabel = htmlspecialchars($dName . $roleTag);
+                                        $savedSrc = (string)($patient['source_name'] ?? '');
+                                        $isDocSel = ($savedSrc === (string)$doc['id'] || $savedSrc === $dName || $savedSrc === ($dName . $roleTag));
                                         ?>
-                                        <option value="<?php echo $doc['id']; ?>" <?php echo ($patient['source_name'] ?? '') === $dLabel ? 'selected' : ''; ?>><?php echo $dLabel; ?></option>
+                                        <option value="<?php echo $doc['id']; ?>" <?php echo $isDocSel ? 'selected' : ''; ?>><?php echo $dLabel; ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
@@ -606,7 +612,8 @@ require_once __DIR__ . '/../../includes/header.php';
                                             <?php foreach ($allReferralsList as $refItem): ?>
                                                 <?php
                                                 $refLabel = $refItem['referral_name'] . (!empty($refItem['mobile']) ? ' (' . $refItem['mobile'] . ')' : '');
-                                                $isSel = (($patient['source_name'] ?? '') === $refLabel || ($patient['source_name'] ?? '') === $refItem['referral_name']);
+                                                $savedSrc = (string)($patient['source_name'] ?? '');
+                                                $isSel = ($savedSrc === (string)$refItem['id'] || $savedSrc === $refLabel || $savedSrc === $refItem['referral_name']);
                                                 ?>
                                                 <option value="<?php echo $refItem['id']; ?>" <?php echo $isSel ? 'selected' : ''; ?>><?php echo htmlspecialchars($refLabel); ?></option>
                                             <?php endforeach; ?>

@@ -205,31 +205,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <?php foreach ($patients as $p):
                         $rawType = trim($p['source_type'] ?? '');
                         $refByType = $refTypeOptions[$rawType] ?? ($rawType !== '' ? $rawType : '-');
-                        $rawName = trim($p['source_name'] ?? '');
-                        $refByName = $rawName !== '' ? $rawName : '-';
-
-                        if ($rawName !== '' && ctype_digit($rawName)) {
-                            $refId = intval($rawName);
-                            if ($rawType === '2' || stripos($refByType, 'Patient') !== false) {
-                                $rQ = @mysqli_query($conn, "SELECT name FROM patients WHERE id = $refId LIMIT 1");
-                                if ($rQ && ($rRow = mysqli_fetch_assoc($rQ)) && !empty($rRow['name'])) {
-                                    $refByName = $rRow['name'];
-                                }
-                            } elseif ($rawType === '3' || stripos($refByType, 'Internal') !== false) {
-                                $rQ = @mysqli_query($conn, "SELECT * FROM doctors WHERE id = $refId LIMIT 1");
-                                if ($rQ && ($rRow = mysqli_fetch_assoc($rQ))) {
-                                    $docName = trim($rRow['name'] ?? (($rRow['first_name'] ?? '') . ' ' . ($rRow['surname'] ?? '')));
-                                    if ($docName !== '') {
-                                        $refByName = $docName;
-                                    }
-                                }
-                            } elseif ($rawType === '1' || stripos($refByType, 'External') !== false) {
-                                $rQ = @mysqli_query($conn, "SELECT referral_name FROM patient_referrals WHERE id = $refId LIMIT 1");
-                                if ($rQ && ($rRow = mysqli_fetch_assoc($rQ)) && !empty($rRow['referral_name'])) {
-                                    $refByName = $rRow['referral_name'];
-                                }
-                            }
-                        }
+                        $refByName = resolve_patient_source_name($conn, $rawType, $p['source_name'] ?? '');
                     ?>
                         <tr>
                             <td><?php echo htmlspecialchars($p['name'] ?? '-'); ?></td>
