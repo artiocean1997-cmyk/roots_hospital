@@ -70,12 +70,14 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                         </a>
                     </li>
                 <?php endif; ?>
-                <li>
-                    <a href="<?php echo BASE_URL; ?>/modules/patients/index.php" class="sidebar-nav-item <?php echo strpos($currentUri, '/patients') !== false ? 'active' : ''; ?>" title="Patients">
-                        <i class="fa-solid fa-user"></i>
-                        <span>Patients</span>
-                    </a>
-                </li>
+                <?php if (($_SESSION['user_role'] ?? '') === 'admin' || has_permission('patient', 'view')): ?>
+                    <li>
+                        <a href="<?php echo BASE_URL; ?>/modules/patients/index.php" class="sidebar-nav-item <?php echo strpos($currentUri, '/patients') !== false ? 'active' : ''; ?>" title="Patients">
+                            <i class="fa-solid fa-user"></i>
+                            <span>Patients</span>
+                        </a>
+                    </li>
+                <?php endif; ?>
                 <?php if (($_SESSION['user_role'] ?? '') === 'admin' || has_permission('patient', 'report')): ?>
                     <li>
                         <a href="javascript:void(0);" onclick="toggleReportsDrawer()" class="sidebar-nav-item <?php echo strpos($currentUri, '/reports') !== false ? 'active' : ''; ?>" title="Reports">

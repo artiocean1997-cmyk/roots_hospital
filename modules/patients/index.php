@@ -3,6 +3,12 @@
 $pageTitle = "Patients";
 require_once __DIR__ . '/../../includes/header.php';
 
+if (($_SESSION['user_role'] ?? '') !== 'admin' && !has_permission('patient', 'view')) {
+    set_flash('danger', "You do not have permission to view patients!");
+    echo '<script>window.location.href = ' . json_encode(BASE_URL . '/index.php') . ';</script>';
+    exit();
+}
+
 $search = isset($_GET['search']) ? clean_input($conn, $_GET['search']) : '';
 $statusFilter = isset($_GET['status']) ? clean_input($conn, $_GET['status']) : (isset($_GET['tab']) ? ($_GET['tab'] === 'all' ? 'All' : ucfirst($_GET['tab'])) : 'Active');
 

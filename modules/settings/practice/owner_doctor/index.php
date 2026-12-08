@@ -1208,4 +1208,22 @@ require_once __DIR__ . '/../../../../includes/header.php';
     }
 </script>
 
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('input[name="first_name"], input[name="middle_name"], input[name="surname"]').forEach(function(input) {
+        input.addEventListener('input', function() {
+            const val = this.value;
+            if (val.length > 0 && val.charAt(0) !== val.charAt(0).toUpperCase()) {
+                const start = this.selectionStart;
+                const end = this.selectionEnd;
+                this.value = val.charAt(0).toUpperCase() + val.slice(1);
+                if (start !== null && end !== null) {
+                    this.setSelectionRange(start, end);
+                }
+            }
+        });
+    });
+});
+</script>
+
 <?php require_once __DIR__ . '/../../../../includes/footer.php'; ?>
