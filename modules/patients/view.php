@@ -11411,6 +11411,20 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         if (respWrap) respWrap.classList.remove('dropdown-open');
     });
 
+    // Open Bills/Receipts when arriving from calendar "Bill & Collect"
+    <?php if (isset($_GET['open']) && $_GET['open'] === 'bills'): ?>
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof openBillsReceiptsModal === 'function') {
+                openBillsReceiptsModal();
+            }
+            if (window.history && window.history.replaceState) {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('open');
+                window.history.replaceState(null, '', url.pathname + url.search);
+            }
+        });
+    <?php endif; ?>
+
     // Auto-open WhatsApp with Welcome Message if redirected from patient registration
     <?php if (isset($_GET['welcome_wa']) && $_GET['welcome_wa'] == '1' && !empty($patient['phone'])): ?>
         document.addEventListener('DOMContentLoaded', function() {

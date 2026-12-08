@@ -3372,7 +3372,7 @@ function showAppointmentPopover(event, apt) {
                     <i class="fa-regular fa-credit-card"></i>
                 </div>
             </div>
-            <a href="<?php echo BASE_URL; ?>/billing?patient_id=${encodeURIComponent(apt.patient_id || '')}" class="apt-popover-bill-link">Bill & Collect</a>
+            <a href="${apt.patient_id ? ('<?php echo BASE_URL; ?>/patients/view?id=' + encodeURIComponent(apt.patient_id) + '&open=bills') : '#'}" class="apt-popover-bill-link" ${apt.patient_id ? '' : 'onclick="event.preventDefault(); alert(\'Patient not linked to this appointment.\'); return false;"'}>Bill & Collect</a>
         </div>
 
         <div class="apt-popover-doctor-card">
