@@ -33,13 +33,13 @@ if ($isLocal) {
     define('DB_PASS', '');
     define('DB_NAME', 'roothospital_db');
 } else {
-    define('BASE_URL', '');
+    define('BASE_URL', 'https://root-hospital.oceanhub.co.in');
     define('SITE_URL', $scheme . '://' . $httpHost . '/');
 
     define('DB_HOST', 'localhost');
-    define('DB_USER', 'LIVE_DB_USER');
-    define('DB_PASS', 'LIVE_DB_PASS');
-    define('DB_NAME', 'LIVE_DB_NAME');
+    define('DB_USER', 'jrosvllq_roots_hospital');
+    define('DB_PASS', 'FT21AZVVjup7r95p');
+    define('DB_NAME', 'jrosvllq_roots_hospital');
 }
 
 $conn = mysqli_connect(DB_HOST, DB_USER, DB_PASS, DB_NAME);
