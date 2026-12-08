@@ -4,6 +4,8 @@
  * Database & App Configuration
  * Uses basic Core PHP MySQLi (Procedural / Standard mysqli)
  * No PDO used.
+ *
+ * Auto-switches between Local (XAMPP) and Live (oceanhub).
  */
 
 // Start output buffering to prevent "headers already sent" warning on redirects
@@ -15,16 +17,23 @@ if (session_status() === PHP_SESSION_NONE) {
     @session_start();
 }
 
-$httpHost = $_SERVER['HTTP_HOST'] ?? 'localhost';
-$isLocal = in_array($httpHost, ['localhost', '127.0.0.1', '::1'], true)
-    || strpos($httpHost, 'localhost:') === 0
-    || strpos($httpHost, '127.0.0.1:') === 0;
+$httpHost = strtolower($_SERVER['HTTP_HOST'] ?? 'localhost');
+// Strip port for host checks (e.g. localhost:8080)
+$hostNoPort = preg_replace('/:\d+$/', '', $httpHost);
+
+$isLocal = in_array($hostNoPort, ['localhost', '127.0.0.1', '::1'], true);
+$isLive = (strpos($hostNoPort, 'oceanhub.co.in') !== false)
+    || ($hostNoPort === 'root-hospital.oceanhub.co.in');
+
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (($_SERVER['SERVER_PORT'] ?? '') == 443)
-    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+    || $isLive;
 $scheme = $isHttps ? 'https' : 'http';
 
 if ($isLocal) {
+    // ---------- LOCAL (XAMPP) ----------
+    // URL: http://localhost/roots_hospital
     define('BASE_URL', '/roots_hospital');
     define('SITE_URL', $scheme . '://' . $httpHost . '/roots_hospital/');
 
@@ -33,7 +42,9 @@ if ($isLocal) {
     define('DB_PASS', '');
     define('DB_NAME', 'roothospital_db');
 } else {
-    define('BASE_URL', 'https://root-hospital.oceanhub.co.in');
+    // ---------- LIVE ----------
+    // URL: https://root-hospital.oceanhub.co.in  (domain root)
+    define('BASE_URL', '');
     define('SITE_URL', $scheme . '://' . $httpHost . '/');
 
     define('DB_HOST', 'localhost');
@@ -52,6 +63,7 @@ mysqli_set_charset($conn, "utf8mb4");
 
 define('APP_NAME', 'Root Dental Hospital');
 define('APP_SUBTITLE', 'Root Dental Hospital');
-
+define('IS_LOCAL', $isLocal);
+define('IS_LIVE', !$isLocal);
 
 require_once __DIR__ . '/helper.php';

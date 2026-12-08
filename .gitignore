@@ -1,1 +1,5 @@
 uploads/
+error_log
+*.log
+.env
+.env.*

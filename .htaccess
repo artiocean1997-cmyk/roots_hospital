@@ -1,6 +1,9 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteBase /roots_hospital/
+    # No fixed RewriteBase — works for both:
+    # Local:  http://localhost/roots_hospital/...
+    # Live:   https://root-hospital.oceanhub.co.in/...
+    # (Apache uses the directory of this .htaccess as the URL base)
 
     # Friendly URL for Clinic Module
     RewriteRule ^clinic/?$ modules/settings/practice/clinic/index.php [L,QSA]
