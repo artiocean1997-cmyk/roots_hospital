@@ -55,10 +55,28 @@ if ($isLocal) {
     define('DB_NAME', 'jrosvllq_roots_hospital');
 }
 
+if (!$isLocal) {
+    // Live: never print PHP/SQL errors into the page. The host's ModSecurity
+    // treats SQL error text in a response as a data leak and returns 403.
+    $appLogDir = __DIR__ . '/../logs';
+    if (!is_dir($appLogDir)) {
+        @mkdir($appLogDir, 0755, true);
+    }
+    ini_set('display_errors', '0');
+    ini_set('log_errors', '1');
+    ini_set('error_log', $appLogDir . '/php_errors.log');
+    error_reporting(E_ALL);
+
+    // Failed queries return false (as the code expects) and are logged as warnings
+    // instead of throwing a fatal mysqli_sql_exception.
+    mysqli_report(MYSQLI_REPORT_ERROR);
+}
+
 $conn = mysqli_connect(DB_HOST, DB_USER, DB_PASS, DB_NAME);
 
 if (!$conn) {
-    die("Database Connection Error: " . mysqli_connect_error());
+    error_log('Database Connection Error: ' . mysqli_connect_error());
+    die($isLocal ? "Database Connection Error: " . mysqli_connect_error() : "Database connection error. Please try again later.");
 }
 
 mysqli_set_charset($conn, "utf8mb4");

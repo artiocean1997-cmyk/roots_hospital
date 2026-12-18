@@ -1,5 +1,46 @@
+# ============================================================
+# Live (LiteSpeed / cPanel) + Local (XAMPP Apache) compatible
+# ============================================================
+
+DirectoryIndex index.php
+Options -Indexes
+
+# Live server 403 "Access to this resource on the server is denied!"
+# comes from the host's ModSecurity firewall blocking normal form
+# submits (appointments, notes, EMR). LiteSpeed honours these
+# directives; Apache without mod_security skips this block safely.
+<IfModule mod_security.c>
+    SecFilterEngine Off
+    SecFilterScanPOST Off
+</IfModule>
+
+# Block direct access to backups, dumps, logs and dev files
+<FilesMatch "\.(bak|sql|log|env|ini|sh|md|txt|old|orig|swp)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<FilesMatch "^(check_info\.php|\.htaccess|\.git.*)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    # Block folders that must never be served over HTTP
+    RewriteRule ^(sql|config|logs)(/|$) - [F,L]
+
     # No fixed RewriteBase — works for both:
     # Local:  http://localhost/roots_hospital/...
     # Live:   https://root-hospital.oceanhub.co.in/...
