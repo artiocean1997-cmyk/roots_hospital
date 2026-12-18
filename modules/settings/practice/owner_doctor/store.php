@@ -120,10 +120,12 @@ if ($action === 'create_doctor') {
         }
     }
 
+    $color = clean_input($conn, $_POST['color'] ?? '#09094E');
+    if ($color === '') $color = '#09094E';
     $insertQuery = "INSERT INTO doctors 
-        (user_id, title, first_name, middle_name, surname, suffix, short_name, gender, date_of_birth, country_code, mobile, second_country_code, second_mobile, email_personal, email_work, role, is_consultant, is_orthodontist, allow_other_charges, enable_login, password, regn_no, regn_authority, qualification, speciality, experience_yrs, self_description, avatar, notes, is_active, status, created_by, updated_by) 
+        (user_id, title, first_name, middle_name, surname, suffix, short_name, gender, date_of_birth, country_code, mobile, second_country_code, second_mobile, email_personal, email_work, role, color, is_consultant, is_orthodontist, allow_other_charges, enable_login, password, regn_no, regn_authority, qualification, speciality, experience_yrs, self_description, avatar, notes, is_active, status, created_by, updated_by) 
         VALUES 
-        ($user_id, '$title', '$first_name', '$middle_name', '$surname', '$suffix', '$short_name', '$gender', $dobVal, '$country_code', '$mobile', '$second_country_code', '$second_mobile', '$email_personal', '$email_work', '$role', $is_consultant, $is_orthodontist, $allow_other_charges, $enable_login, '$storedPassword', '$regn_no', '$regn_authority', '$qualification', '$speciality', '$experience_yrs', '$self_description', '$avatarPath', '$notes', $is_active, 'Active', $currentUserId, $currentUserId)";
+        ($user_id, '$title', '$first_name', '$middle_name', '$surname', '$suffix', '$short_name', '$gender', $dobVal, '$country_code', '$mobile', '$second_country_code', '$second_mobile', '$email_personal', '$email_work', '$role', '$color', $is_consultant, $is_orthodontist, $allow_other_charges, $enable_login, '$storedPassword', '$regn_no', '$regn_authority', '$qualification', '$speciality', '$experience_yrs', '$self_description', '$avatarPath', '$notes', $is_active, 'Active', $currentUserId, $currentUserId)";
 
     if (mysqli_query($conn, $insertQuery)) {
         $newDocId = mysqli_insert_id($conn);
@@ -290,8 +292,11 @@ if ($action === 'update_doctor') {
 
     $userIdSql = ($user_id === 'NULL' || empty($user_id)) ? "NULL" : $user_id;
 
+    $color = clean_input($conn, $_POST['color'] ?? '#09094E');
+    if ($color === '') $color = '#09094E';
     $updateQuery = "UPDATE doctors SET 
         user_id = $userIdSql,
+        color = '$color',
         title = '$title', 
         first_name = '$first_name', 
         middle_name = '$middle_name', 

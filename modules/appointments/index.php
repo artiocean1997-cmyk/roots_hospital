@@ -3,6 +3,30 @@
 require_once __DIR__ . '/../../config/db.php';
 check_auth();
 
+if (isset($_POST['ajax_save_note']) && isset($_POST['appointment_id'])) {
+    header('Content-Type: application/json');
+    $aptId = intval($_POST['appointment_id']);
+    $newNote = trim($_POST['note'] ?? '');
+    if ($aptId > 0 && $newNote !== '') {
+        $existingNote = '';
+        $exRes = mysqli_query($conn, "SELECT notes FROM appointments WHERE id = $aptId LIMIT 1");
+        if ($exRes && ($exRow = mysqli_fetch_assoc($exRes))) {
+            $existingNote = trim($exRow['notes'] ?? '');
+        }
+        $stampedNote = '[' . date('d M Y, h:i A') . '] ' . $newNote;
+        $combined = $existingNote !== '' ? ($existingNote . "\n" . $stampedNote) : $stampedNote;
+        $noteEsc = clean_input($conn, $combined);
+        if (mysqli_query($conn, "UPDATE appointments SET notes = '$noteEsc' WHERE id = $aptId")) {
+            echo json_encode(['status' => 'success', 'message' => 'Note added!']);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Unable to save note.']);
+        }
+    } else {
+        echo json_encode(['status' => 'error', 'message' => 'Please enter a note.']);
+    }
+    exit();
+}
+
 $pageTitle = "Calendar";
 
 // Handle Direct Modal Appointment Submission via POST (Must execute before sending HTML headers)
@@ -103,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
             exit();
         }
     } elseif ($apt_mode === 'group') {
-        $doctor_id = intval($_POST['doctor_id'] ?? 1);
+        $doctor_id = intval($_POST['group_doctor_id'] ?? ($_POST['doctor_id'] ?? 0));
         $group_date = clean_input($conn, $_POST['group_start_date'] ?? date('Y-m-d'));
         $duration_min = intval($_POST['group_duration'] ?? 30);
         $patient_ids = $_POST['group_patient_ids'] ?? [];
@@ -167,7 +191,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
             }
         }
     } else {
-        $doctor_id = intval($_POST['doctor_id'] ?? 1);
+        $doctor_id = intval($_POST['doctor_id'] ?? 0);
+        if ($doctor_id <= 0) {
+            set_flash('error', "Please select a doctor.");
+            header("Location: " . BASE_URL . "/calendar?date=" . clean_input($conn, $_POST['appointment_date'] ?? date('Y-m-d')));
+            exit();
+        }
         $patient_id = intval($_POST['patient_id'] ?? 0);
         $patient_search = clean_input($conn, $_POST['patient_search'] ?? '');
         
@@ -549,12 +578,12 @@ function getAptStatusClass($status) {
 /**
  * Returns treatment category color and background style for an appointment
  */
-function getAptCategoryColorStyle($purpose, $treatmentCategories, $alpha = 0.18) {
-    $matchedColor = null;
+function getAptCategoryColorStyle($purpose, $treatmentCategories, $alpha = 0.18, $doctorColor = '') {
+    $matchedColor = trim((string)$doctorColor) !== '' ? trim((string)$doctorColor) : null;
     $purpose = trim($purpose ?? '');
     
-    // Check if purpose matches any category
-    if (!empty($treatmentCategories)) {
+    // Check if purpose matches any category when doctor color is not set
+    if ($matchedColor === null && !empty($treatmentCategories)) {
         foreach ($treatmentCategories as $tc) {
             if (!empty($tc['name']) && $tc['name'] !== 'Not Specified' && stripos($purpose, $tc['name']) !== false) {
                 if (!empty($tc['color_code'])) {
@@ -630,7 +659,7 @@ if ($view === 'day') {
     $dayOfWeek = date('w', $timestamp);
     $startOfWeek = strtotime("-2 days", $timestamp);
     $weekDays = [];
-    for ($i = 0; $i < 7; $i++) {
+    for ($i = 0; $i < 4; $i++) {
         $cur = strtotime("+$i days", $startOfWeek);
         $weekDays[] = [
             'date' => date('Y-m-d', $cur),
@@ -641,15 +670,16 @@ if ($view === 'day') {
         ];
     }
     $startDateStr = $weekDays[0]['date'];
-    $endDateStr = $weekDays[6]['date'];
-    $prevDate = date('Y-m-d', strtotime('-7 days', $timestamp));
-    $nextDate = date('Y-m-d', strtotime('+7 days', $timestamp));
+    $endDateStr = $weekDays[3]['date'];
+    $prevDate = date('Y-m-d', strtotime('-4 days', $timestamp));
+    $nextDate = date('Y-m-d', strtotime('+4 days', $timestamp));
     $dateLabel = date('l M, d Y', $timestamp) . " -";
 }
 
 // Fetch all appointments for the current range with patient gender, age and invoices due
 $appQuery = "SELECT a.*, p.name as patient_name, p.phone as patient_phone, p.patient_code, p.gender, p.age,
                     TRIM(CONCAT_WS(' ', NULLIF(d.title, ''), d.first_name, NULLIF(d.middle_name, ''), d.surname)) as doctor_name,
+                    d.color as doctor_color,
                     COALESCE((SELECT SUM(due_amount) FROM invoices WHERE patient_id = a.patient_id), 0) AS total_due
              FROM appointments a 
              LEFT JOIN patients p ON a.patient_id = p.id 
@@ -680,6 +710,7 @@ if ($appRes) {
 $todayDateActual = date('Y-m-d');
 $todayQuery = "SELECT a.*, p.name as patient_name, p.phone as patient_phone, p.patient_code, p.gender, p.age,
                       TRIM(CONCAT_WS(' ', NULLIF(d.title, ''), d.first_name, NULLIF(d.middle_name, ''), d.surname)) as doctor_name,
+                      d.color as doctor_color,
                       COALESCE((SELECT SUM(due_amount) FROM invoices WHERE patient_id = a.patient_id), 0) AS total_due
                FROM appointments a 
                LEFT JOIN patients p ON a.patient_id = p.id 
@@ -806,12 +837,26 @@ foreach ($todayAppointmentsList as $item) {
                                 <?php 
                                 $slotStyle = getCalendarSlotStyle($apt['start_time'], $apt['end_time']);
                                 $statusClass = getAptStatusClass($apt['status']);
-                                $catColorStyle = getAptCategoryColorStyle($apt['purpose'] ?? '', $treatmentCategories);
+                                $catColorStyle = getAptCategoryColorStyle($apt['purpose'] ?? '', $treatmentCategories, 0.18, $apt['doctor_color'] ?? '');
                                 $combinedStyle = $slotStyle . ' ' . $catColorStyle;
                                 ?>
-                                <div class="cal-appointment-block <?php echo $statusClass; ?>" style="<?php echo htmlspecialchars($combinedStyle, ENT_QUOTES, 'UTF-8'); ?>" onclick="event.stopPropagation(); showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($apt), ENT_QUOTES, 'UTF-8'); ?>);">
+                                <?php
+                                $noteTooltipHtml = '';
+                                if (!empty($apt['notes'])) {
+                                    $noteLines = array_filter(array_map('trim', explode("\n", $apt['notes'])));
+                                    $noteTooltipHtml = implode('<br>', array_map('htmlspecialchars', $noteLines));
+                                }
+                                ?>
+                                <div class="cal-appointment-block <?php echo $statusClass; ?>" style="<?php echo htmlspecialchars($combinedStyle, ENT_QUOTES, 'UTF-8'); ?>" <?php if ($noteTooltipHtml !== ''): ?>data-bs-toggle="tooltip" data-bs-html="true" data-bs-placement="top" title="<?php echo htmlspecialchars($noteTooltipHtml, ENT_QUOTES, 'UTF-8'); ?>"<?php endif; ?> onclick="event.stopPropagation(); showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($apt), ENT_QUOTES, 'UTF-8'); ?>);">
                                     <div class="fw-bold text-truncate"><?php echo htmlspecialchars($apt['patient_name']); ?></div>
                                     <div class="small text-truncate"><?php echo date('h:i A', strtotime($apt['start_time'])); ?> • <?php echo htmlspecialchars($apt['purpose'] ?? 'Consultation'); ?></div>
+                                    <?php if (!empty($apt['notes'])): ?>
+                                        <div class="small fst-italic cal-apt-notes-scroll">
+                                            <?php foreach (array_filter(array_map('trim', explode("\n", $apt['notes']))) as $nLine): ?>
+                                                <div class="text-truncate"><i class="fa-regular fa-note-sticky me-1"></i><?php echo htmlspecialchars($nLine); ?></div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -846,7 +891,7 @@ foreach ($todayAppointmentsList as $item) {
                             <?php 
                             $slotStyle = getCalendarSlotStyle($apt['start_time'], $apt['end_time']);
                             $statusClass = getAptStatusClass($apt['status']);
-                            $catColorStyle = getAptCategoryColorStyle($apt['purpose'] ?? '', $treatmentCategories);
+                            $catColorStyle = getAptCategoryColorStyle($apt['purpose'] ?? '', $treatmentCategories, 0.18, $apt['doctor_color'] ?? '');
                             $combinedStyle = $slotStyle . ' ' . $catColorStyle;
                             ?>
                             <div class="cal-appointment-block <?php echo $statusClass; ?>" style="<?php echo htmlspecialchars($combinedStyle, ENT_QUOTES, 'UTF-8'); ?>" onclick="event.stopPropagation(); showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($apt), ENT_QUOTES, 'UTF-8'); ?>);">
@@ -888,7 +933,7 @@ foreach ($todayAppointmentsList as $item) {
                         echo '</div>';
 
                         foreach ($cellAppointments as $apt) {
-                            $monthCatColorStyle = getAptCategoryColorStyle($apt['purpose'] ?? '', $treatmentCategories, 0.22);
+                            $monthCatColorStyle = getAptCategoryColorStyle($apt['purpose'] ?? '', $treatmentCategories, 0.22, $apt['doctor_color'] ?? '');
                             echo '<a href="javascript:void(0);" onclick="event.stopPropagation(); showAppointmentPopover(event, ' . htmlspecialchars(json_encode($apt), ENT_QUOTES, 'UTF-8') . ');" class="cal-month-event-pill" style="' . htmlspecialchars($monthCatColorStyle, ENT_QUOTES, 'UTF-8') . '" title="' . htmlspecialchars($apt['patient_name']) . '">';
                             echo date('h:i A', strtotime($apt['start_time'])) . ' ' . htmlspecialchars($apt['patient_name']);
                             echo '</a>';
@@ -982,7 +1027,7 @@ foreach ($todayAppointmentsList as $item) {
                                 <?php 
                                 $slotStyle = getCalendarSlotStyle($dApp['start_time'], $dApp['end_time']);
                                 $statusClass = getAptStatusClass($dApp['status']);
-                                $catColorStyle = getAptCategoryColorStyle($dApp['purpose'] ?? '', $treatmentCategories);
+                                $catColorStyle = getAptCategoryColorStyle($dApp['purpose'] ?? '', $treatmentCategories, 0.18, $dApp['doctor_color'] ?? '');
                                 $combinedStyle = $slotStyle . ' ' . $catColorStyle;
                                 ?>
                                 <div class="cal-appointment-block <?php echo $statusClass; ?>" style="<?php echo htmlspecialchars($combinedStyle, ENT_QUOTES, 'UTF-8'); ?>" onclick="event.stopPropagation(); showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($dApp), ENT_QUOTES, 'UTF-8'); ?>);">
@@ -1205,16 +1250,13 @@ foreach ($todayAppointmentsList as $item) {
                             <div class="col-md-12">
                                 <div class="outline-field-wrap">
                                     <span class="outline-floating-label">Doctor<span class="required-star">*</span></span>
-                                    <select name="doctor_id" id="modal_doctor_select" class="outline-select" onchange="updateAvailableTimeSlots()">
-                                        <?php if (empty($doctors)): ?>
-                                            <option value="">No doctors found</option>
-                                        <?php else: ?>
-                                            <?php foreach ($doctors as $idx => $d): ?>
-                                                <option value="<?php echo $d['id']; ?>" <?php echo $idx === 0 ? 'selected' : ''; ?>>
-                                                    <?php echo htmlspecialchars($d['name']); ?>
-                                                </option>
-                                            <?php endforeach; ?>
-                                        <?php endif; ?>
+                                    <select name="doctor_id" id="modal_doctor_select" class="outline-select" required onchange="updateAvailableTimeSlots()">
+                                        <option value="">Select Doctor</option>
+                                        <?php foreach ($doctors as $d): ?>
+                                            <option value="<?php echo $d['id']; ?>">
+                                                <?php echo htmlspecialchars($d['name']); ?>
+                                            </option>
+                                        <?php endforeach; ?>
                                     </select>
                                 </div>
                             </div>
@@ -1653,7 +1695,7 @@ foreach ($todayAppointmentsList as $item) {
                                 <div class="col-md-6">
                                     <div class="outline-field-wrap mb-0">
                                         <span class="outline-floating-label">Doctor<span class="required-star">*</span></span>
-                                        <select name="doctor_id" id="group_doctor_select" class="outline-select" onchange="updateGroupAvailableTimeSlots(); recalculateGroupTimes();">
+                                        <select name="group_doctor_id" id="group_doctor_select" class="outline-select" onchange="updateGroupAvailableTimeSlots(); recalculateGroupTimes();">
                                             <?php foreach ($doctors as $d): ?>
                                                 <option value="<?php echo $d['id']; ?>">
                                                     <?php echo htmlspecialchars($d['name']); ?>
@@ -2241,12 +2283,12 @@ function openAptModal(dateStr, timeStr, doctorId) {
                 recalculateGroupTimes();
             }
         }
+        const docSelect = document.getElementById('modal_doctor_select');
+        if (docSelect) {
+            docSelect.value = doctorId ? String(doctorId) : '';
+            docSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         if (doctorId) {
-            const docSelect = document.querySelector('select[name="doctor_id"]');
-            if (docSelect) {
-                docSelect.value = doctorId;
-                docSelect.dispatchEvent(new Event('change', { bubbles: true }));
-            }
             const sDocSelect = document.querySelector('select[name="series_doctor_id"]');
             if (sDocSelect) {
                 sDocSelect.value = doctorId;
@@ -2314,9 +2356,9 @@ function openEditAppointmentModal(apt) {
     }
 
     // Fill Doctor
-    const docSelect = document.querySelector('select[name="doctor_id"]');
+    const docSelect = document.getElementById('modal_doctor_select');
     if (docSelect && apt.doctor_id) {
-        docSelect.value = apt.doctor_id;
+        docSelect.value = String(apt.doctor_id);
         docSelect.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
@@ -2985,7 +3027,7 @@ function validateAppointmentForm(e) {
         }
 
         // Check slot conflict synchronously with AJAX before form submission
-        const docSelect = document.querySelector('select[name="doctor_id"]');
+        const docSelect = document.getElementById('modal_doctor_select');
         const durSelect = document.querySelector('select[name="duration_min"]');
         const operatorySelect = document.querySelector('select[name="operatory"]');
         const editIdInput = document.getElementById('modal_edit_apt_id');
@@ -3406,6 +3448,9 @@ function showAppointmentPopover(event, apt) {
             <li>
                 <a href="javascript:void(0);" class="apt-popover-menu-item" onclick="copyToNewAppointment(currentActiveApt);">Copy</a>
             </li>
+            <li>
+                <a href="javascript:void(0);" class="apt-popover-menu-item" onclick="openAptNoteModal(currentActiveApt);">Note</a>
+            </li>
             ` : (apt.status === 'Engaged') ? `
             <li>
                 <a href="javascript:void(0);" class="apt-popover-menu-item" onclick="quickUpdateAptStatus(${apt.id}, 'Completed')">Check-Out</a>
@@ -3415,6 +3460,9 @@ function showAppointmentPopover(event, apt) {
             </li>
             <li>
                 <a href="javascript:void(0);" class="apt-popover-menu-item" onclick="copyToNewAppointment(currentActiveApt);">Copy</a>
+            </li>
+            <li>
+                <a href="javascript:void(0);" class="apt-popover-menu-item" onclick="openAptNoteModal(currentActiveApt);">Note</a>
             </li>
             ` : `
             ${canEditApt ? `
@@ -3435,6 +3483,9 @@ function showAppointmentPopover(event, apt) {
             </li>` : ''}
             <li>
                 <a href="javascript:void(0);" class="apt-popover-menu-item" onclick="copyToNewAppointment(currentActiveApt);">Copy</a>
+            </li>
+            <li>
+                <a href="javascript:void(0);" class="apt-popover-menu-item" onclick="openAptNoteModal(currentActiveApt);">Note</a>
             </li>
             `}
         </ul>
@@ -3572,9 +3623,9 @@ function copyToNewAppointment(apt) {
     }
 
     // 4. Pre-fill Doctor
-    const docSelect = document.querySelector('select[name="doctor_id"]');
+    const docSelect = document.getElementById('modal_doctor_select');
     if (docSelect && apt.doctor_id) {
-        docSelect.value = apt.doctor_id;
+        docSelect.value = String(apt.doctor_id);
         docSelect.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
@@ -3735,6 +3786,70 @@ document.addEventListener('DOMContentLoaded', function() {
     endif;
 endif; 
 ?>
+</script>
+
+<!-- Appointment Note Modal -->
+<div class="modal fade" id="aptNoteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-semibold">Appointment Note</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="aptNoteForm" onsubmit="saveAptNote(event)">
+                <input type="hidden" name="ajax_save_note" value="1">
+                <input type="hidden" name="appointment_id" id="aptNoteId" value="">
+                <div class="modal-body">
+                    <label class="form-label small mb-1">Note</label>
+                    <textarea name="note" id="aptNoteInput" class="form-control form-control-sm" rows="3" placeholder="Enter note..."></textarea>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof bootstrap !== 'undefined') {
+        document.querySelectorAll('.cal-appointment-block[data-bs-toggle="tooltip"]').forEach(function(el) {
+            new bootstrap.Tooltip(el);
+        });
+    }
+});
+
+function openAptNoteModal(apt) {
+    if (!apt || !apt.id) return;
+    if (typeof closeAppointmentPopover === 'function') closeAppointmentPopover();
+    document.getElementById('aptNoteId').value = apt.id;
+    document.getElementById('aptNoteInput').value = '';
+    const modalEl = document.getElementById('aptNoteModal');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+}
+
+async function saveAptNote(e) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    try {
+        const res = await fetch(window.location.href, {
+            method: 'POST',
+            body: new FormData(form)
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+            window.location.reload();
+        } else {
+            alert(data.message || 'Unable to save note.');
+        }
+    } catch (err) {
+        alert('Unable to save note.');
+    }
+}
 </script>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

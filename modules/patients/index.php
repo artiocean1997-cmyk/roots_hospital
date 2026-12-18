@@ -50,6 +50,17 @@ if ($statusFilter === 'Active') {
     $where .= " AND p.is_active = 0";
 }
 
+$perPage = 10;
+$page = max(1, intval($_GET['page'] ?? 1));
+$countRes = mysqli_query($conn, "SELECT COUNT(*) AS total FROM patients p $where");
+$count = ($countRes && ($cRow = mysqli_fetch_assoc($countRes))) ? intval($cRow['total']) : 0;
+$totalPages = max(1, (int)ceil($count / $perPage));
+if ($page > $totalPages) {
+    $page = $totalPages;
+}
+$offset = ($page - 1) * $perPage;
+require_once __DIR__ . '/../../includes/pagination.php';
+
 // Fetch invoice balances; unbilled completed treatments are added below.
 $sql = "SELECT p.*,
         COALESCE(invoice_totals.total_amount, 0) as invoiced_total,
@@ -63,7 +74,7 @@ $sql = "SELECT p.*,
             GROUP BY patient_id
         ) invoice_totals ON invoice_totals.patient_id = p.id
         $where 
-        ORDER BY p.id DESC";
+        ORDER BY p.id DESC LIMIT $offset, $perPage";
 $result = mysqli_query($conn, $sql);
 $patientsList = [];
 if ($result) {
@@ -295,6 +306,7 @@ if (!empty($patientsList)) {
                 <?php endif; ?>
             </tbody>
         </table>
+        <?php render_pagination($count, $page, $perPage, BASE_URL . '/patients', ['search' => $search, 'status' => $statusFilter]); ?>
     </div>
 </div>
 

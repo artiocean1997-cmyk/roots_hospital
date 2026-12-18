@@ -935,7 +935,7 @@ body {
 /* Days Header Row */
 .calendar-days-header {
     display: grid;
-    grid-template-columns: 70px repeat(7, 1fr);
+    grid-template-columns: 70px repeat(4, 1fr);
     border-bottom: 1px solid #e2e8f0;
     background-color: #ffffff;
     text-align: center;
@@ -976,7 +976,7 @@ body {
     flex: 1;
     overflow-y: auto;
     display: grid;
-    grid-template-columns: 70px repeat(7, 1fr);
+    grid-template-columns: 70px repeat(4, 1fr);
     position: relative;
 }
 
@@ -1288,7 +1288,7 @@ body {
 /* Days Header Row */
 .calendar-days-header {
     display: grid;
-    grid-template-columns: 70px repeat(7, 1fr);
+    grid-template-columns: 70px repeat(4, 1fr);
     border-bottom: 1px solid #e2e8f0;
     background-color: #ffffff;
     text-align: center;
@@ -1329,7 +1329,7 @@ body {
     flex: 1;
     overflow-y: auto;
     display: grid;
-    grid-template-columns: 70px repeat(7, 1fr);
+    grid-template-columns: 70px repeat(4, 1fr);
     position: relative;
 }
 
@@ -9923,3 +9923,8 @@ body.settings-menu-open .bestosys-main-content {
 
 
 
+
+.cal-apt-notes-scroll {
+    max-height: 42px;
+    overflow-y: auto;
+}

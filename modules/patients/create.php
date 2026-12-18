@@ -156,8 +156,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = "Patient Code must not exceed 10 characters!";
     } elseif (mysqli_num_rows(mysqli_query($conn, "SELECT id FROM patients WHERE LOWER(patient_code) = LOWER('$patient_code') AND id != $id LIMIT 1")) > 0) {
         $error = "Patient Code ($patient_code) is already registered with another patient! Please enter a unique code.";
-    } elseif (!empty($phone) && mysqli_num_rows(mysqli_query($conn, "SELECT id FROM patients WHERE phone = '$phone' AND id != $id LIMIT 1")) > 0) {
-        $error = "WhatsApp Number ($phone) is already registered with another patient! Please enter a unique number.";
     } else {
         $dobSql = $dob ? "'$dob'" : "NULL";
         $ageSql = $age ?: "NULL";
@@ -473,7 +471,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                 <select class="phone-code-select">
                                     <option>+91</option>
                                 </select>
-                                <input type="text" name="phone" id="patient_phone_input" class="phone-raw-input" placeholder="WhatsApp Number *" required value="<?php echo htmlspecialchars($patient['phone'] ?? ''); ?>" onblur="checkFieldUnique('phone', this.value)">
+                                <input type="text" name="phone" id="patient_phone_input" class="phone-raw-input" placeholder="WhatsApp Number" value="<?php echo htmlspecialchars($patient['phone'] ?? ''); ?>">
                             </div>
                             <div id="phone_unique_feedback" class="text-danger small mt-1 d-none"></div>
                         </div>
@@ -634,7 +632,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <textarea name="notes" class="outline-textarea mb-3" placeholder="Notes"><?php echo htmlspecialchars($patient['notes'] ?? ''); ?></textarea>
                     <div class="d-flex align-items-center gap-2">
                         <label class="custom-radio-item mb-0">
-                            <input type="checkbox" name="is_active" value="1" <?php echo !empty($patient['is_active']) ? 'checked' : ''; ?>> Active
+                            <input type="checkbox" name="is_active" value="1" <?php echo (!$isEditMode || !empty($patient['is_active'])) ? 'checked' : ''; ?>> Active
                         </label>
                         <span class="text-muted small">(Uncheck to mark patient as inactive)</span>
                     </div>
@@ -1066,20 +1064,6 @@ require_once __DIR__ . '/../../includes/header.php';
         if (patientCodeInvalid && !patientCodeInvalid.classList.contains('d-none')) {
             alert('Patient Code is already registered with another patient! Please enter a unique code.');
             patientCodeInput.focus();
-            return false;
-        }
-
-        // 3. WhatsApp Number
-        if (!phoneInput || !phoneInput.value.trim()) {
-            alert('Please enter WhatsApp Number in BASIC INFO.');
-            if (phoneInput) phoneInput.focus();
-            return false;
-        }
-
-        // 3. WhatsApp Number uniqueness error check
-        if (phoneInvalid && !phoneInvalid.classList.contains('d-none')) {
-            alert('WhatsApp Number is already registered with another patient! Please enter a unique number.');
-            if (phoneInput) phoneInput.focus();
             return false;
         }
 
@@ -1769,14 +1753,6 @@ require_once __DIR__ . '/../../includes/header.php';
             alert('Please resolve the uniqueness error on Patient Code before saving.');
             goToStep('basic');
             patientCodeInput.focus();
-            return false;
-        }
-
-        if (!phoneInput || !phoneInput.value.trim()) {
-            e.preventDefault();
-            alert('Please enter WhatsApp Number in BASIC INFO step before saving.');
-            goToStep('basic');
-            if (phoneInput) phoneInput.focus();
             return false;
         }
 

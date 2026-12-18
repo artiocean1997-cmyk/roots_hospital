@@ -91,6 +91,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
                     </th>
                     <th>EMAIL ID (PERSONAL)</th>
                     <th>ROLE</th>
+                    <th>COLOR</th>
                     <th>ACTIVE</th>
                     <th class="no-print text-end" style="width: 45px;"></th>
                 </tr>
@@ -100,6 +101,10 @@ require_once __DIR__ . '/../../../../includes/header.php';
                     <?php foreach ($doctors as $item): ?>
                         <?php
                         $fullName = trim($item['first_name'] . ' ' . $item['middle_name'] . ' ' . $item['surname']);
+                        $docColor = trim($item['color'] ?? '');
+                        if (!preg_match('/^#[0-9a-fA-F]{3,8}$/', $docColor)) {
+                            $docColor = '';
+                        }
                         ?>
                         <tr>
                             <td><?php echo htmlspecialchars($item['title']); ?></td>
@@ -110,6 +115,16 @@ require_once __DIR__ . '/../../../../includes/header.php';
                             <td><?php echo htmlspecialchars($item['email_personal'] ?? '-'); ?></td>
                             <td>
                                 <span class="fw-medium text-dark"><?php echo htmlspecialchars($item['role']); ?></span>
+                            </td>
+                            <td>
+                                <?php if ($docColor !== ''): ?>
+                                    <span class="d-inline-flex align-items-center gap-2">
+                                        <span style="display:inline-block; width:18px; height:18px; border-radius:4px; border:1px solid #cbd5e1; background:<?php echo htmlspecialchars($docColor); ?>;"></span>
+                                        <span class="small text-muted"><?php echo htmlspecialchars(strtoupper($docColor)); ?></span>
+                                    </span>
+                                <?php else: ?>
+                                    <span class="text-muted">-</span>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <label class="ios-switch">
@@ -140,7 +155,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
                     <?php endforeach; ?>
                 <?php else: ?>
                     <tr>
-                        <td colspan="7" class="text-center py-4 text-muted">No doctors found. Click "+ New" to add one.</td>
+                        <td colspan="8" class="text-center py-4 text-muted">No doctors found. Click "+ New" to add one.</td>
                     </tr>
                 <?php endif; ?>
             </tbody>
@@ -309,6 +324,10 @@ require_once __DIR__ . '/../../../../includes/header.php';
                                         <option value="Owner and Doctor">Owner and Doctor</option>
                                     </select>
                                 </div>
+                            </div>
+                            <div class="col-md-6 d-flex align-items-center gap-2">
+                                <label for="doc_color" class="small text-muted mb-0">Color:</label>
+                                <input type="color" name="color" id="doc_color" value="#09094E" class="form-control form-control-color form-control-sm">
                             </div>
 
                         </div>
@@ -849,6 +868,8 @@ require_once __DIR__ . '/../../../../includes/header.php';
         if (cEl) cEl.checked = false;
         if (oEl) oEl.checked = false;
         if (aEl) aEl.checked = false;
+        const colorEl = document.getElementById('doc_color');
+        if (colorEl) colorEl.value = '#09094E';
 
         document.getElementById('doc_enable_login').checked = false;
         document.getElementById('doc_password').value = '';
@@ -1064,6 +1085,8 @@ require_once __DIR__ . '/../../../../includes/header.php';
         if (cEl) cEl.checked = (item.is_consultant == 1);
         if (oEl) oEl.checked = (item.is_orthodontist == 1);
         if (aEl) aEl.checked = (item.allow_other_charges == 1);
+        const colorEl = document.getElementById('doc_color');
+        if (colorEl) colorEl.value = item.color || '#09094E';
 
         const hasLogin = (item.enable_login == 1);
         document.getElementById('doc_enable_login').checked = hasLogin;
