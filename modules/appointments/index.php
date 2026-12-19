@@ -434,7 +434,7 @@ $doctors = get_active_doctors($conn);
 
 // Fetch Treatments with category and duration
 $treatmentsList = [];
-$tRes = mysqli_query($conn, "SELECT id, name, category, duration_min, cost FROM treatment_catalog WHERE status = 'active' ORDER BY name ASC");
+$tRes = mysqli_query($conn, "SELECT t.id, t.name, COALESCE(tc.name, 'Not Specified') AS category, 30 AS duration_min, t.default_charges AS cost FROM treatments t LEFT JOIN treatment_categories tc ON t.treatment_category_id = tc.id WHERE t.is_active = 1 ORDER BY t.name ASC");
 if ($tRes) {
     while ($tr = mysqli_fetch_assoc($tRes)) {
         $treatmentsList[] = $tr;
@@ -544,7 +544,7 @@ function getCalendarSlotStyle($startTimeStr, $endTimeStr = null) {
     $diffMinutes = max(0, ($aptTime - $baseTime) / 60);
 
     // Each 15-minute slot has 38px height (approx 2.533px per minute)
-    $pixelPerMin = 38 / 15;
+    $pixelPerMin = 80 / 30;
     $top = round($diffMinutes * $pixelPerMin);
 
     $durationMin = 30;
@@ -619,12 +619,12 @@ function getAptCategoryColorStyle($purpose, $treatmentCategories, $alpha = 0.18,
     return "background-color: $bgRgba !important; border-left: 3px solid $matchedColor !important; color: $textColor !important;";
 }
 
-// 15-minute time slots for full 24 hours (00:00 AM to 11:45 PM - 96 slots)
+// 30-minute time slots for full 24 hours (00:00 AM to 11:30 PM - 48 slots)
 $timeSlots = [];
 $slotStart = strtotime('00:00:00');
-for ($i = 0; $i < 96; $i++) {
+for ($i = 0; $i < 48; $i++) {
     $timeSlots[] = date('g:i a', $slotStart);
-    $slotStart = strtotime('+15 minutes', $slotStart);
+    $slotStart = strtotime('+30 minutes', $slotStart);
 }
 
 // Prepare date windows depending on view
@@ -848,10 +848,15 @@ foreach ($todayAppointmentsList as $item) {
                                 }
                                 ?>
                                 <div class="cal-appointment-block <?php echo $statusClass; ?>" style="<?php echo htmlspecialchars($combinedStyle, ENT_QUOTES, 'UTF-8'); ?>" <?php if ($noteTooltipHtml !== ''): ?>data-bs-toggle="tooltip" data-bs-html="true" data-bs-placement="top" title="<?php echo htmlspecialchars($noteTooltipHtml, ENT_QUOTES, 'UTF-8'); ?>"<?php endif; ?> onclick="event.stopPropagation(); showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($apt), ENT_QUOTES, 'UTF-8'); ?>);">
-                                    <div class="fw-bold text-truncate"><?php echo htmlspecialchars($apt['patient_name']); ?></div>
+                                    <div class="fw-bold text-truncate">
+                                        <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo intval($apt['patient_id']); ?>" class="text-reset text-decoration-none cal-apt-patient-link" onclick="event.stopPropagation();"><?php echo htmlspecialchars($apt['patient_name']); ?></a>
+                                    </div>
                                     <div class="small text-truncate"><?php echo date('h:i A', strtotime($apt['start_time'])); ?> • <?php echo htmlspecialchars($apt['purpose'] ?? 'Consultation'); ?></div>
+                                    <?php if (!empty($apt['doctor_name'])): ?>
+                                        <div class="small text-truncate fw-semibold"><i class="fa-solid fa-user-doctor me-1"></i><?php echo htmlspecialchars($apt['doctor_name']); ?></div>
+                                    <?php endif; ?>
                                     <?php if (!empty($apt['notes'])): ?>
-                                        <div class="small fst-italic cal-apt-notes-scroll">
+                                        <div class="small fst-italic">
                                             <?php foreach (array_filter(array_map('trim', explode("\n", $apt['notes']))) as $nLine): ?>
                                                 <div class="text-truncate"><i class="fa-regular fa-note-sticky me-1"></i><?php echo htmlspecialchars($nLine); ?></div>
                                             <?php endforeach; ?>
@@ -894,9 +899,28 @@ foreach ($todayAppointmentsList as $item) {
                             $catColorStyle = getAptCategoryColorStyle($apt['purpose'] ?? '', $treatmentCategories, 0.18, $apt['doctor_color'] ?? '');
                             $combinedStyle = $slotStyle . ' ' . $catColorStyle;
                             ?>
-                            <div class="cal-appointment-block <?php echo $statusClass; ?>" style="<?php echo htmlspecialchars($combinedStyle, ENT_QUOTES, 'UTF-8'); ?>" onclick="event.stopPropagation(); showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($apt), ENT_QUOTES, 'UTF-8'); ?>);">
-                                <div class="fw-bold text-truncate"><?php echo htmlspecialchars($apt['patient_name']); ?><?php echo !empty($apt['patient_code']) ? ' (' . htmlspecialchars($apt['patient_code']) . ')' : ''; ?></div>
+                            <?php
+                            $dayNoteTooltipHtml = '';
+                            if (!empty($apt['notes'])) {
+                                $dayNoteLines = array_filter(array_map('trim', explode("\n", $apt['notes'])));
+                                $dayNoteTooltipHtml = implode('<br>', array_map('htmlspecialchars', $dayNoteLines));
+                            }
+                            ?>
+                            <div class="cal-appointment-block <?php echo $statusClass; ?>" style="<?php echo htmlspecialchars($combinedStyle, ENT_QUOTES, 'UTF-8'); ?>" <?php if ($dayNoteTooltipHtml !== ''): ?>data-bs-toggle="tooltip" data-bs-html="true" data-bs-placement="top" title="<?php echo htmlspecialchars($dayNoteTooltipHtml, ENT_QUOTES, 'UTF-8'); ?>"<?php endif; ?> onclick="event.stopPropagation(); showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($apt), ENT_QUOTES, 'UTF-8'); ?>);">
+                                <div class="fw-bold text-truncate">
+                                    <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo intval($apt['patient_id']); ?>" class="text-reset text-decoration-none cal-apt-patient-link" onclick="event.stopPropagation();"><?php echo htmlspecialchars($apt['patient_name']); ?><?php echo !empty($apt['patient_code']) ? ' (' . htmlspecialchars($apt['patient_code']) . ')' : ''; ?></a>
+                                </div>
                                 <div class="small text-truncate"><i class="fa-regular fa-clock me-1"></i><?php echo date('h:i A', strtotime($apt['start_time'])); ?> - <?php echo htmlspecialchars($apt['purpose'] ?? 'Dental Consultation'); ?></div>
+                                <?php if (!empty($apt['doctor_name'])): ?>
+                                    <div class="small text-truncate fw-semibold"><i class="fa-solid fa-user-doctor me-1"></i><?php echo htmlspecialchars($apt['doctor_name']); ?></div>
+                                <?php endif; ?>
+                                <?php if (!empty($apt['notes'])): ?>
+                                    <div class="small fst-italic">
+                                        <?php foreach (array_filter(array_map('trim', explode("\n", $apt['notes']))) as $nLine): ?>
+                                            <div class="text-truncate"><i class="fa-regular fa-note-sticky me-1"></i><?php echo htmlspecialchars($nLine); ?></div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     <?php endif; ?>
@@ -969,8 +993,20 @@ foreach ($todayAppointmentsList as $item) {
                                     <i class="fa-regular fa-user"></i>
                                 </div>
                                 <div>
-                                    <div class="patient-title-text"><?php echo htmlspecialchars($item['patient_name']); ?></div>
+                                    <div class="patient-title-text">
+                                        <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo intval($item['patient_id']); ?>" class="text-reset text-decoration-none cal-apt-patient-link" onclick="event.stopPropagation();"><?php echo htmlspecialchars($item['patient_name']); ?></a>
+                                    </div>
                                     <div class="patient-subtitle-text"><?php echo !empty($item['patient_code']) ? htmlspecialchars($item['patient_code']) . ' • ' : ''; ?><?php echo htmlspecialchars($item['purpose'] ?? 'Consultation'); ?></div>
+                                    <?php if (!empty($item['doctor_name'])): ?>
+                                        <div class="small text-muted fw-semibold"><i class="fa-solid fa-user-doctor me-1"></i><?php echo htmlspecialchars($item['doctor_name']); ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($item['notes'])): ?>
+                                        <div class="small fst-italic text-muted">
+                                            <?php foreach (array_filter(array_map('trim', explode("\n", $item['notes']))) as $nLine): ?>
+                                                <div><i class="fa-regular fa-note-sticky me-1"></i><?php echo htmlspecialchars($nLine); ?></div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
 
@@ -1030,9 +1066,28 @@ foreach ($todayAppointmentsList as $item) {
                                 $catColorStyle = getAptCategoryColorStyle($dApp['purpose'] ?? '', $treatmentCategories, 0.18, $dApp['doctor_color'] ?? '');
                                 $combinedStyle = $slotStyle . ' ' . $catColorStyle;
                                 ?>
-                                <div class="cal-appointment-block <?php echo $statusClass; ?>" style="<?php echo htmlspecialchars($combinedStyle, ENT_QUOTES, 'UTF-8'); ?>" onclick="event.stopPropagation(); showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($dApp), ENT_QUOTES, 'UTF-8'); ?>);">
-                                    <div class="fw-bold text-truncate"><?php echo htmlspecialchars($dApp['patient_name']); ?></div>
+                                <?php
+                                $docNoteTooltipHtml = '';
+                                if (!empty($dApp['notes'])) {
+                                    $docNoteLines = array_filter(array_map('trim', explode("\n", $dApp['notes'])));
+                                    $docNoteTooltipHtml = implode('<br>', array_map('htmlspecialchars', $docNoteLines));
+                                }
+                                ?>
+                                <div class="cal-appointment-block <?php echo $statusClass; ?>" style="<?php echo htmlspecialchars($combinedStyle, ENT_QUOTES, 'UTF-8'); ?>" <?php if ($docNoteTooltipHtml !== ''): ?>data-bs-toggle="tooltip" data-bs-html="true" data-bs-placement="top" title="<?php echo htmlspecialchars($docNoteTooltipHtml, ENT_QUOTES, 'UTF-8'); ?>"<?php endif; ?> onclick="event.stopPropagation(); showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($dApp), ENT_QUOTES, 'UTF-8'); ?>);">
+                                    <div class="fw-bold text-truncate">
+                                        <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo intval($dApp['patient_id']); ?>" class="text-reset text-decoration-none cal-apt-patient-link" onclick="event.stopPropagation();"><?php echo htmlspecialchars($dApp['patient_name']); ?></a>
+                                    </div>
                                     <div class="small text-truncate"><?php echo date('h:i A', strtotime($dApp['start_time'])); ?> • <?php echo htmlspecialchars($dApp['purpose'] ?? 'Consultation'); ?></div>
+                                    <?php if (!empty($dApp['doctor_name'])): ?>
+                                        <div class="small text-truncate fw-semibold"><i class="fa-solid fa-user-doctor me-1"></i><?php echo htmlspecialchars($dApp['doctor_name']); ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($dApp['notes'])): ?>
+                                        <div class="small fst-italic">
+                                            <?php foreach (array_filter(array_map('trim', explode("\n", $dApp['notes']))) as $nLine): ?>
+                                                <div class="text-truncate"><i class="fa-regular fa-note-sticky me-1"></i><?php echo htmlspecialchars($nLine); ?></div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -1150,7 +1205,12 @@ foreach ($todayAppointmentsList as $item) {
                          style="border-left-color: <?php echo $borderColor; ?>;"
                          onmouseenter="showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($tApp), ENT_QUOTES, 'UTF-8'); ?>)"
                          onclick="showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($tApp), ENT_QUOTES, 'UTF-8'); ?>)">
-                        <div class="apt-mini-title"><?php echo htmlspecialchars($tApp['patient_name'] ?? 'Patient'); ?></div>
+                        <div class="apt-mini-title">
+                            <a href="<?php echo BASE_URL; ?>/patients/view?id=<?php echo intval($tApp['patient_id']); ?>" class="text-reset text-decoration-none cal-apt-patient-link" onclick="event.stopPropagation();"><?php echo htmlspecialchars($tApp['patient_name'] ?? 'Patient'); ?></a>
+                        </div>
+                        <?php if (!empty($tApp['doctor_name'])): ?>
+                            <div class="small text-muted fw-semibold mb-1"><i class="fa-solid fa-user-doctor me-1"></i><?php echo htmlspecialchars($tApp['doctor_name']); ?></div>
+                        <?php endif; ?>
                         <div class="apt-mini-sub">
                             <i class="fa-regular fa-clock text-danger"></i>
                             <span><?php echo date('h:i A', strtotime($tApp['start_time'])); ?> (<?php echo $durDisplay; ?>)</span>
@@ -1291,7 +1351,7 @@ foreach ($todayAppointmentsList as $item) {
                                 <div class="outline-field-wrap">
                                     <span class="outline-floating-label">Treatment Category<span class="required-star">*</span></span>
                                     <select name="treatment_cat" id="single_treatment_cat_select" class="outline-select" data-creatable-table="treatment_categories" onchange="filterSingleTreatmentsByCategory(this.value)">
-                                        <option value="Not Specified" selected>Not Specified</option>
+                                        <option value="">Select Treatment Category</option>
                                         <?php foreach ($treatmentCategories as $tc): ?>
                                             <option value="<?php echo htmlspecialchars($tc['name']); ?>" data-id="<?php echo $tc['id']; ?>">
                                                 <?php echo htmlspecialchars($tc['name']); ?>

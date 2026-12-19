@@ -51,7 +51,9 @@ if ($isEditMode) {
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $patient_code = trim(clean_input($conn, $_POST['patient_code'] ?? ''));
+    $patient_code = ($isEditMode && trim($patient['patient_code'] ?? '') !== '')
+        ? mysqli_real_escape_string($conn, trim($patient['patient_code']))
+        : get_next_patient_code($conn);
     $title = clean_input($conn, $_POST['title'] ?? 'Mr.');
     $firstName = clean_input($conn, $_POST['first_name'] ?? '');
     $middleName = clean_input($conn, $_POST['middle_name'] ?? '');
@@ -194,6 +196,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 WHERE id = $id";
         } else {
             $insertPhoto = isset($photoPath) ? $photoPath : '';
+            $codeToken = '__PCODE_' . bin2hex(random_bytes(8)) . '__';
             $sql = "INSERT INTO patients (
                     patient_code, title, name, middle_name, surname, suffix, photo, gender, age, dob, marital_status,
                     phone, other_phone,
@@ -201,7 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     medical_history, dental_conditions, current_medications,
                     allergies, drug_allergies, habits, blood_group, is_active, created_by
                 ) VALUES (
-                    '$patient_code', '$title', '$fullName', '$middleName', '$surname', '$suffix', '$insertPhoto', '$gender', $ageSql, $dobSql, '$marital_status',
+                    '{$codeToken}', '$title', '$fullName', '$middleName', '$surname', '$suffix', '$insertPhoto', '$gender', $ageSql, $dobSql, '$marital_status',
                     '$phone', '$other_phone',
                     '$patient_group', '$price_list', '$search_tag', '$source_type', '$source_name', '$notes',
                     '$medical_history', '$dental_conditions', '$current_medications',
@@ -210,12 +213,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         try {
-            if (mysqli_query($conn, $sql)) {
+            if ($isEditMode) {
+                $saved = mysqli_query($conn, $sql);
+            } else {
+                $saved = false;
+                for ($attempt = 0; $attempt < 10; $attempt++) {
+                    $isDupCode = false;
+                    try {
+                        $saved = mysqli_query($conn, str_replace($codeToken, $patient_code, $sql));
+                        if (!$saved) {
+                            $isDupCode = mysqli_errno($conn) == 1062 && stripos(mysqli_error($conn), 'patient_code') !== false;
+                        }
+                    } catch (mysqli_sql_exception $e) {
+                        $isDupCode = $e->getCode() == 1062 && stripos($e->getMessage(), 'patient_code') !== false;
+                        if (!$isDupCode) {
+                            throw $e;
+                        }
+                    }
+                    if ($saved || !$isDupCode) {
+                        break;
+                    }
+                    $patient_code = get_next_patient_code($conn);
+                }
+            }
+
+            if ($saved) {
                 if ($isEditMode) {
                     set_flash('success', "Patient <strong>$fullName</strong> updated successfully!");
                     header("Location: " . BASE_URL . "/patients/view?id=" . $id);
                 } else {
                     $insertedId = mysqli_insert_id($conn);
+                    try {
+                        $regInvNo = 'INV-REG-' . $insertedId;
+                        $regDocId = intval($_SESSION['doctor_id'] ?? 0);
+                        if ($regDocId <= 0) {
+                            $dRes = mysqli_query($conn, "SELECT id FROM doctors ORDER BY id ASC LIMIT 1");
+                            if ($dRes && ($dRow = mysqli_fetch_assoc($dRes))) {
+                                $regDocId = intval($dRow['id']);
+                            }
+                        }
+                        $regDate = date('Y-m-d');
+                        mysqli_query($conn, "INSERT INTO invoices (patient_id, doctor_id, invoice_no, invoice_date, total_amount, paid_amount, due_amount, notes) VALUES ($insertedId, $regDocId, '$regInvNo', '$regDate', 200.00, 0.00, 200.00, 'Registration / OPD Charges')");
+                    } catch (Throwable $e) {
+                        // Ignore if invoices schema differs
+                    }
                     set_flash('success', "Patient <strong>$fullName</strong> ($patient_code) registered successfully!");
                     $redirectUrl = BASE_URL . "/patients/view?id=" . $insertedId;
                     if (!empty($phone)) {
@@ -416,7 +457,11 @@ require_once __DIR__ . '/../../includes/header.php';
                         <div class="col-md-4">
                             <div class="outline-field-wrap">
                                 <span class="outline-floating-label">Patient Code <span class="required-star">*</span></span>
-                                <input type="text" name="patient_code" id="patient_code_input" class="outline-input" placeholder="Patient Code *" maxlength="10" required value="<?php echo htmlspecialchars($patient['patient_code'] ?? ''); ?>" onblur="checkFieldUnique('patient_code', this.value)" oninput="if(this.value.length > 10) this.value = this.value.slice(0, 10); clearUniqueFeedback('patient_code');">
+                                <?php if ($isEditMode): ?>
+                                    <input type="text" name="patient_code" id="patient_code_input" class="outline-input bg-light" placeholder="Patient Code *" maxlength="10" readonly value="<?php echo htmlspecialchars(trim($patient['patient_code'] ?? '') !== '' ? $patient['patient_code'] : get_next_patient_code($conn)); ?>" title="Auto-generated">
+                                <?php else: ?>
+                                    <input type="text" name="patient_code" id="patient_code_input" class="outline-input bg-light" placeholder="Patient Code *" maxlength="10" readonly value="<?php echo htmlspecialchars(get_next_patient_code($conn)); ?>" title="Auto-generated">
+                                <?php endif; ?>
                                 <div id="patient_code_unique_feedback" class="text-danger small mt-1 d-none"></div>
                             </div>
                         </div>
@@ -434,7 +479,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
                         <div class="col-md-6">
                             <div class="outline-field-wrap p-2 border rounded">
-                                <span class="outline-floating-label">Date Of Birth (DOB) <span class="required-star">*</span></span>
+                                <span class="outline-floating-label"></span>
                                 <div class="d-flex align-items-center gap-2">
                                     <label class="custom-radio-item"><input type="radio" name="dob_type" value="dob" <?php echo !empty($patient['dob']) ? 'checked' : ''; ?>> DOB</label>
                                     <input type="date" name="dob" class="outline-input" style="height: 32px;" value="<?php echo htmlspecialchars($patient['dob'] ?? ''); ?>">

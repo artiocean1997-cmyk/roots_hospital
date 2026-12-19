@@ -102,6 +102,37 @@ function app_url($path = '')
 }
 
 /**
+ * Next auto-generated patient code: lowest unused number starting at 21000
+ * (21000, 21001, 21002, ...). Codes already taken are skipped.
+ */
+function get_next_patient_code($conn, $start = 21000)
+{
+    $next = intval($start);
+    if (!$conn) {
+        return (string) $next;
+    }
+    $res = mysqli_query(
+        $conn,
+        "SELECT CAST(patient_code AS UNSIGNED) AS code_num
+         FROM patients
+         WHERE patient_code REGEXP '^[0-9]+$' AND CAST(patient_code AS UNSIGNED) >= {$next}
+         ORDER BY code_num ASC"
+    );
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) {
+            $num = intval($row['code_num']);
+            if ($num > $next) {
+                break;
+            }
+            if ($num === $next) {
+                $next++;
+            }
+        }
+    }
+    return (string) $next;
+}
+
+/**
  * Build display name for a doctors-table row.
  */
 function format_doctor_display_name($row)

@@ -9928,3 +9928,30 @@ body.settings-menu-open .bestosys-main-content {
     max-height: 42px;
     overflow-y: auto;
 }
+
+table th .fa-arrow-down-up-across-line,
+table th .fa-filter {
+    display: none !important;
+}
+
+.cal-appointment-block {
+    overflow-y: auto !important;
+}
+
+.cal-apt-patient-link:hover {
+    text-decoration: underline !important;
+}
+
+.cal-hour-cell,
+.cal-grid-row,
+.cal-time-cell,
+.cal-slot-cell {
+    height: 80px !important;
+}
+
+.cal-hour-cell {
+    border-bottom: 1px solid #eef2f6 !important;
+}
+.time-slot-label {
+    height: 80px !important;
+}

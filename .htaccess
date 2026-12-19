@@ -95,6 +95,7 @@ Options -Indexes
     RewriteRule ^treatment/?$ modules/settings/emr/treatment/index.php [L,QSA]
     RewriteRule ^treatment/store\.php$ modules/settings/emr/treatment/store.php [L,QSA]
     RewriteRule ^treatment/export\.php$ modules/settings/emr/treatment/export.php [L,QSA]
+    RewriteRule ^treatment/import\.php$ modules/settings/emr/treatment/import.php [L,QSA]
 
     # Friendly URL for Sitting Note Template Module
     RewriteRule ^sitting-note-template/?$ modules/settings/emr/sitting_note_template/index.php [L,QSA]

@@ -53,4 +53,11 @@ if ($fkRes && mysqli_num_rows($fkRes) > 0) {
     $messages[] = "appointments: dropped foreign key appointments_ibfk_2";
 }
 
+// 6. invoices: drop legacy FK invoices_ibfk_2 (doctor_id -> users.id)
+$invFkRes = mysqli_query($conn, "SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'invoices' AND CONSTRAINT_NAME = 'invoices_ibfk_2' AND CONSTRAINT_TYPE = 'FOREIGN KEY'");
+if ($invFkRes && mysqli_num_rows($invFkRes) > 0) {
+    mysqli_query($conn, "ALTER TABLE invoices DROP FOREIGN KEY `invoices_ibfk_2`");
+    $messages[] = "invoices: dropped foreign key invoices_ibfk_2";
+}
+
 echo $messages ? implode("\n", $messages) : "Database is already up to date.";

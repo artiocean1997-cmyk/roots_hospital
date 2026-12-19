@@ -17,7 +17,7 @@ if ($patient_id > 0) {
 $patientsList = mysqli_query($conn, "SELECT id, name, patient_code, phone FROM patients ORDER BY name ASC");
 
 // Fetch catalog
-$catalogList = mysqli_query($conn, "SELECT * FROM treatment_catalog WHERE status = 'active' ORDER BY name ASC");
+$catalogList = mysqli_query($conn, "SELECT t.*, t.default_charges AS cost, COALESCE(tc.name, 'Not Specified') AS category FROM treatments t LEFT JOIN treatment_categories tc ON t.treatment_category_id = tc.id WHERE t.is_active = 1 ORDER BY t.name ASC");
 
 // Fetch active treatments for this patient
 $existingTreatments = [];

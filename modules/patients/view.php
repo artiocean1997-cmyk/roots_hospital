@@ -1264,15 +1264,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $combinedNotes = $notes !== '' ? $notes : ($receivePayment && $paymentNotes !== '' ? $paymentNotes : 'Generated from Patient Visits');
     $notesEsc = mysqli_real_escape_string($conn, $combinedNotes);
 
-    $invSql = "INSERT INTO invoices (invoice_no, patient_id, center_name, doctor_id, subtotal, tax_amount, discount, total_amount, paid_amount, due_amount, payment_status, payment_method, payment_account, payment_additional_info, invoice_date, notes)
-               VALUES ('$invNoEsc', $id, '$centerEsc', $fallbackDocId, $subtotal, $totalTax, $totalDiscount, $finalAmount, $paidAmount, $dueAmount, '$paymentStatus', '$methodEsc', " . ($accEsc !== '' ? "'$accEsc'" : "NULL") . ", " . ($addInfoEsc !== '' ? "'$addInfoEsc'" : "NULL") . ", '$dateEsc', '$notesEsc')";
-
-    if (!mysqli_query($conn, $invSql)) {
-        echo json_encode(['status' => 'error', 'message' => 'Database error creating invoice: ' . mysqli_error($conn)]);
-        exit();
+    $invoiceId = 0;
+    $hasRegItem = false;
+    foreach ($items as $chkIt) {
+        if (($chkIt['treatment_name'] ?? '') === 'Due Amount') {
+            $hasRegItem = true;
+            break;
+        }
     }
-
-    $invoiceId = intval(mysqli_insert_id($conn));
+    if ($hasRegItem) {
+        $regChk = mysqli_query($conn, "SELECT id FROM invoices WHERE patient_id = $id AND invoice_no = 'INV-REG-$id' AND paid_amount = 0 LIMIT 1");
+        if ($regChk && ($regRow = mysqli_fetch_assoc($regChk))) {
+            $invoiceId = intval($regRow['id']);
+            $updSql = "UPDATE invoices SET doctor_id = $fallbackDocId, subtotal = $subtotal, tax_amount = $totalTax, discount = $totalDiscount, total_amount = $finalAmount, paid_amount = $paidAmount, due_amount = $dueAmount, payment_status = '$paymentStatus', payment_method = '$methodEsc', payment_account = " . ($accEsc !== '' ? "'$accEsc'" : "NULL") . ", payment_additional_info = " . ($addInfoEsc !== '' ? "'$addInfoEsc'" : "NULL") . ", invoice_date = '$dateEsc', notes = '$notesEsc' WHERE id = $invoiceId";
+            if (!mysqli_query($conn, $updSql)) {
+                echo json_encode(['status' => 'error', 'message' => 'Database error updating invoice: ' . mysqli_error($conn)]);
+                exit();
+            }
+        }
+    }
+    if ($invoiceId === 0) {
+        foreach ($items as $chkIt) {
+            $tName = $chkIt['treatment_name'] ?? '';
+            if ($tName === 'Due Amount') {
+                mysqli_query($conn, "UPDATE invoices SET due_amount = 0, payment_status = 'Paid' WHERE patient_id = $id AND invoice_no = 'INV-REG-$id' AND due_amount > 0");
+            } elseif (!empty($chkIt['existing_invoice_id'])) {
+                $exInvId = intval($chkIt['existing_invoice_id']);
+                mysqli_query($conn, "UPDATE invoices SET due_amount = 0, payment_status = 'Paid' WHERE id = $exInvId AND patient_id = $id");
+            }
+        }
+        $invSql = "INSERT INTO invoices (invoice_no, patient_id, center_name, doctor_id, subtotal, tax_amount, discount, total_amount, paid_amount, due_amount, payment_status, payment_method, payment_account, payment_additional_info, invoice_date, notes)
+                   VALUES ('$invNoEsc', $id, '$centerEsc', $fallbackDocId, $subtotal, $totalTax, $totalDiscount, $finalAmount, $paidAmount, $dueAmount, '$paymentStatus', '$methodEsc', " . ($accEsc !== '' ? "'$accEsc'" : "NULL") . ", " . ($addInfoEsc !== '' ? "'$addInfoEsc'" : "NULL") . ", '$dateEsc', '$notesEsc')";
+        if (!mysqli_query($conn, $invSql)) {
+            echo json_encode(['status' => 'error', 'message' => 'Database error creating invoice: ' . mysqli_error($conn)]);
+            exit();
+        }
+        $invoiceId = intval(mysqli_insert_id($conn));
+    }
     foreach ($items as $it) {
         $descEsc = mysqli_real_escape_string($conn, trim($it['treatment_name'] ?? 'Treatment'));
         $toothEsc = mysqli_real_escape_string($conn, trim($it['tooth'] ?? ''));
@@ -1624,7 +1652,7 @@ if ($appRes) {
 
 // Fetch active doctors for Visit Form
 $allDoctorsList = [];
-$docRes = mysqli_query($conn, "SELECT id, title, first_name, middle_name, surname FROM doctors WHERE is_active = 1 ORDER BY first_name ASC");
+$docRes = mysqli_query($conn, "SELECT id, title, first_name, middle_name, surname FROM doctors WHERE is_active = 1 AND (role IS NULL OR role != 'Staff') ORDER BY first_name ASC");
 if ($docRes) {
     while ($dr = mysqli_fetch_assoc($docRes)) {
         $allDoctorsList[] = $dr;
@@ -1754,7 +1782,7 @@ if ($aptCatRes) {
 }
 
 $allAptTreatments = [];
-$aptTrRes = mysqli_query($conn, "SELECT id, name, category, duration_min FROM treatment_catalog WHERE status = 'active' ORDER BY name ASC");
+$aptTrRes = mysqli_query($conn, "SELECT t.id, t.name, COALESCE(tc.name, 'Not Specified') AS category, 30 AS duration_min FROM treatments t LEFT JOIN treatment_categories tc ON t.treatment_category_id = tc.id WHERE t.is_active = 1 ORDER BY t.name ASC");
 if ($aptTrRes) {
     while ($atr = mysqli_fetch_assoc($aptTrRes)) {
         $allAptTreatments[] = $atr;
@@ -2037,8 +2065,10 @@ require_once __DIR__ . '/../../includes/header.php';
                         <!-- Quick Tool Icons Bar -->
                         <div class="emr-quick-tools justify-content-between px-1">
                             <a href="<?php echo BASE_URL; ?>/calendar" class="emr-tool-btn" title="Calendar" aria-label="Open Calendar"><i class="fa-regular fa-calendar"></i></a>
-                            <button type="button" class="emr-tool-btn" onclick="openBillsReceiptsModal()" title="Bills/Receipts"><i class="fa-solid fa-file-invoice"></i></button>
-                            <button type="button" class="emr-tool-btn" onclick="openPatientLedgerModal()" title="Ledger"><i class="fa-solid fa-bag-shopping"></i></button>
+                            <!-- <button type="button" class="emr-tool-btn" onclick="openBillsReceiptsModal()" title="Bills/Receipts"><i class="fa-solid fa-file-invoice"></i></button>
+                            <button type="button" class="emr-tool-btn" onclick="openPatientLedgerModal()" title="Ledger"><i class="fa-solid fa-bag-shopping"></i></button> -->
+                            <button type="button" class="emr-tool-btn" title="Bills/Receipts"><i class="fa-solid fa-file-invoice"></i></button>
+                            <button type="button" class="emr-tool-btn" title="Ledger"><i class="fa-solid fa-bag-shopping"></i></button>
                             <a href="<?php echo BASE_URL; ?>/patients/edit?id=<?php echo $id; ?>" class="emr-tool-btn" title="Edit Patient"><i class="fa-solid fa-pen"></i></a>
                         </div>
                     </div>
@@ -2145,6 +2175,9 @@ require_once __DIR__ . '/../../includes/header.php';
                                     <div class="emr-pending-highlight">
                                         <span>Pending Amount</span>
                                         <strong>₹<?php echo number_format($pendingAmount, 2); ?></strong>
+                                        <?php if ($pendingAmount > 0): ?>
+                                            <button type="button" class="btn btn-primary btn-sm ms-2" onclick="openCreateBillModal(true, <?php echo floatval($pendingAmount); ?>)">Pay</button>
+                                        <?php endif; ?>
                                     </div>
                                 <?php endif; ?>
                             </div>
@@ -5334,7 +5367,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             <div class="bill-modal-grid">
                 <div class="bill-modal-left-lbl">Invoice</div>
                 <div class="min-w-0">
-                    <div class="bill-modal-patient-name"><?php echo htmlspecialchars($invModalPatientHeading); ?></div>
+                    <div class="bill-modal-patient-name  mb-3"><?php echo htmlspecialchars($invModalPatientHeading); ?></div>
 
                     <div class="bill-top-fields-row">
                         <div class="outline-field-wrap bill-date-input-wrap mb-0">
@@ -10822,14 +10855,51 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         }
     }
 
-    function openCreateBillModal() {
+    function openCreateBillModal(allowPendingOnly = false, pendingAmtOverride = 0) {
         const checkedChks = Array.from(document.querySelectorAll('.bill-item-chk:checked'));
-        if (checkedChks.length === 0) {
+        const allChks = Array.from(document.querySelectorAll('.bill-item-chk'));
+        const regDueAmt = <?php
+                            $rDue = 0;
+                            $rQ = @mysqli_query($conn, "SELECT due_amount FROM invoices WHERE patient_id = $id AND invoice_no = 'INV-REG-$id' AND due_amount > 0 LIMIT 1");
+                            if ($rQ && ($rRow = mysqli_fetch_assoc($rQ))) $rDue = floatval($rRow['due_amount']);
+                            echo $rDue;
+                            ?>;
+        const partialDues = <?php
+                            $pDues = [];
+                            $pQ = @mysqli_query($conn, "SELECT id, invoice_no, due_amount FROM invoices WHERE patient_id = $id AND invoice_no != 'INV-REG-$id' AND due_amount > 0 ORDER BY id ASC");
+                            if ($pQ) {
+                                while ($pRow = mysqli_fetch_assoc($pQ)) {
+                                    $pDues[] = ['id' => intval($pRow['id']), 'invoice_no' => $pRow['invoice_no'], 'due_amount' => floatval($pRow['due_amount'])];
+                                }
+                            }
+                            echo json_encode($pDues);
+                            ?>;
+        currentBillSelectedItems = [];
+        if (regDueAmt > 0 && (allowPendingOnly || checkedChks.length > 0)) {
+            currentBillSelectedItems.push({
+                treatment_name: 'Due Amount',
+                price: regDueAmt,
+                units: 1,
+                total: regDueAmt
+            });
+        }
+        const chksToUse = checkedChks.length > 0 ? checkedChks : (allowPendingOnly ? allChks : []);
+        if (chksToUse.length === 0 && currentBillSelectedItems.length === 0 && (!allowPendingOnly || partialDues.length === 0)) {
             showToast('Please select at least one Treatment Done or Package item.', 'error');
             return;
         }
-        currentBillSelectedItems = [];
-        checkedChks.forEach(chk => {
+        if (allowPendingOnly && checkedChks.length === 0 && partialDues.length > 0) {
+            partialDues.forEach(pd => {
+                currentBillSelectedItems.push({
+                    treatment_name: 'Due Payment (' + pd.invoice_no + ')',
+                    price: pd.due_amount,
+                    units: 1,
+                    total: pd.due_amount,
+                    existing_invoice_id: pd.id
+                });
+            });
+        }
+        chksToUse.forEach(chk => {
             try {
                 const parsed = JSON.parse(chk.getAttribute('data-bill-item') || '{}');
                 if (parsed && parsed.treatment_name) currentBillSelectedItems.push(parsed);

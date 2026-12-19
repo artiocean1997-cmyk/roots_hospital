@@ -101,6 +101,9 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <button type="button" class="btn-operatory-new" onclick="openTreatmentModal()">
                 + New
             </button>
+            <button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#importTreatmentModal" title="Import Excel / CSV">
+                <i class="fa-solid fa-file-import me-1"></i> Import
+            </button>
             <a href="<?php echo BASE_URL; ?>/treatment/export.php?type=excel&status=<?php echo urlencode($statusFilter); ?>&search=<?php echo urlencode($search); ?>" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
@@ -521,6 +524,61 @@ function deleteTreatment(id, name) {
     .catch(err => {
         showToast('Server error while deleting treatment!', 'error');
     });
+}
+</script>
+
+<!-- Import Treatments Modal -->
+<div class="modal fade" id="importTreatmentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-semibold">Import Treatments (Excel / CSV)</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="importTreatmentForm" onsubmit="submitTreatmentImport(event)">
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label small mb-1">Select File (.csv or .xlsx)</label>
+                        <input type="file" name="import_file" class="form-control form-control-sm" accept=".csv,.xlsx" required>
+                    </div>
+                    <div class="small text-muted mb-2">Columns: SR NO, TREATMENT CATEGORY, TREATMENT, DEFAULT CHARGES, LAB TASK APPLICABLE, ACTIVE, NOTES</div>
+                    <a href="<?php echo BASE_URL; ?>/treatment/import.php?sample=1" class="small text-primary text-decoration-none">
+                        <i class="fa-solid fa-download me-1"></i>Download Sample CSV
+                    </a>
+                    <div id="importTreatmentMsg" class="small mt-2 d-none"></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Import</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+async function submitTreatmentImport(e) {
+    e.preventDefault();
+    const msgEl = document.getElementById('importTreatmentMsg');
+    msgEl.classList.add('d-none');
+    try {
+        const res = await fetch(<?php echo json_encode(BASE_URL . '/treatment/import.php'); ?>, {
+            method: 'POST',
+            body: new FormData(e.currentTarget)
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+            msgEl.textContent = data.message || 'Import completed.';
+            msgEl.className = 'small mt-2 text-success fw-semibold';
+            if (typeof showToast === 'function') showToast(data.message, 'success');
+            setTimeout(() => window.location.reload(), 1800);
+        } else {
+            msgEl.textContent = data.message || 'Import failed.';
+            msgEl.className = 'small mt-2 text-danger';
+        }
+    } catch (err) {
+        msgEl.textContent = 'Import failed.';
+        msgEl.className = 'small mt-2 text-danger';
+    }
 }
 </script>
 

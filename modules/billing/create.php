@@ -8,7 +8,7 @@ $error = '';
 
 $patientsRes = mysqli_query($conn, "SELECT id, name, phone, patient_code FROM patients ORDER BY name ASC");
 $doctorsList = get_active_doctors($conn);
-$catalogRes = mysqli_query($conn, "SELECT * FROM treatment_catalog WHERE status = 'active' ORDER BY name ASC");
+$catalogRes = mysqli_query($conn, "SELECT t.*, t.default_charges AS cost, COALESCE(tc.name, 'Not Specified') AS category FROM treatments t LEFT JOIN treatment_categories tc ON t.treatment_category_id = tc.id WHERE t.is_active = 1 ORDER BY t.name ASC");
 
 // Generate unique invoice number: INV-YEAR-RAND
 $invoice_no = "INV-" . date('Y') . "-" . rand(1001, 9999);
