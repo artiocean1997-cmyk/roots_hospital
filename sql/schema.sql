@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS `invoices` (
   `total_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
   `paid_amount` decimal(10,2) DEFAULT 0.00,
   `due_amount` decimal(10,2) DEFAULT 0.00,
-  `payment_status` enum('Unpaid','Partially Paid','Paid') DEFAULT 'Unpaid',
+  `payment_status` enum('Pending','Partially Paid','Paid') DEFAULT 'Pending',
   `payment_method` varchar(50) DEFAULT 'Cash',
   `payment_account` varchar(150) DEFAULT NULL,
   `payment_additional_info` varchar(255) DEFAULT NULL,

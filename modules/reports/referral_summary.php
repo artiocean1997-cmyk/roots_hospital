@@ -29,6 +29,29 @@ $refTypeOptions = [
     '2' => 'Ref by Patient',
     '3' => 'Ref by Internal Drs/Staff',
 ];
+$refNameFilter = trim($_GET['ref_name'] ?? '');
+if (!isset($refTypeOptions[$refByFilter])) {
+    $refNameFilter = '';
+}
+
+// Referrer options per Ref By type (only referrers actually used by patients)
+$refNameOptions = ['1' => [], '2' => [], '3' => []];
+$typeMatchers = [
+    '1' => "(p.source_type = '1' OR LOWER(p.source_type) LIKE '%external%')",
+    '2' => "(p.source_type = '2' OR LOWER(p.source_type) LIKE '%patient%')",
+    '3' => "(p.source_type = '3' OR LOWER(p.source_type) LIKE '%internal%')",
+];
+foreach ($typeMatchers as $typeKey => $typeCond) {
+    $optRes = @mysqli_query($conn, "SELECT DISTINCT TRIM(p.source_name) AS ref_val FROM patients p WHERE $typeCond AND p.source_name IS NOT NULL AND TRIM(p.source_name) != ''");
+    if ($optRes) {
+        while ($o = mysqli_fetch_assoc($optRes)) {
+            $val = (string) $o['ref_val'];
+            $refNameOptions[$typeKey][$val] = resolve_patient_source_name($conn, $typeKey, $val);
+        }
+    }
+    asort($refNameOptions[$typeKey], SORT_NATURAL | SORT_FLAG_CASE);
+}
+
 $sourceIdFilter = intval($_GET['source_id'] ?? 0);
 
 // Fetch Source Names with table IDs
@@ -58,6 +81,10 @@ if ($refByFilter !== '' && isset($refTypeOptions[$refByFilter])) {
     $refEsc = clean_input($conn, $refTypeOptions[$refByFilter]);
     $refNumEsc = clean_input($conn, $refByFilter);
     $where[] = "(p.source_type = '$refEsc' OR p.source_type = '$refNumEsc')";
+    if ($refNameFilter !== '') {
+        $refNameEsc = clean_input($conn, $refNameFilter);
+        $where[] = "TRIM(p.source_name) = '$refNameEsc'";
+    }
 }
 
 $whereSql = implode(' AND ', $where);
@@ -169,7 +196,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="col-md-2 col-sm-6">
                     <label class="form-label small text-muted mb-1">Ref By</label>
-                    <select name="ref_by" class="form-select form-select-sm">
+                    <select name="ref_by" id="refBySelect" class="form-select form-select-sm" onchange="toggleRefNameSelect(this.value)">
                         <option value="">All</option>
                         <?php foreach ($refTypeOptions as $rtVal => $rtLabel): ?>
                             <option value="<?php echo htmlspecialchars((string)$rtVal); ?>" <?php echo $refByFilter === (string)$rtVal ? 'selected' : ''; ?>>
@@ -178,6 +205,23 @@ require_once __DIR__ . '/../../includes/header.php';
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <?php
+                $refNameLabels = ['1' => 'External Dr/Other', '2' => 'Patient', '3' => 'Internal Dr/Staff'];
+                foreach ($refNameOptions as $typeKey => $opts):
+                    $isActive = ($refByFilter === (string) $typeKey);
+                ?>
+                    <div class="col-md-2 col-sm-6 ref-name-wrap" data-ref-type="<?php echo $typeKey; ?>" style="<?php echo $isActive ? '' : 'display:none;'; ?>">
+                        <label class="form-label small text-muted mb-1"><?php echo htmlspecialchars($refNameLabels[$typeKey]); ?></label>
+                        <select name="ref_name" class="form-select form-select-sm" <?php echo $isActive ? '' : 'disabled'; ?>>
+                            <option value="">All</option>
+                            <?php foreach ($opts as $optVal => $optLabel): ?>
+                                <option value="<?php echo htmlspecialchars((string) $optVal); ?>" <?php echo ($isActive && $refNameFilter === (string) $optVal) ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($optLabel); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endforeach; ?>
                 <div class="col-md-2 col-sm-6 d-flex gap-2">
                     <button type="submit" class="btn btn-primary btn-sm px-3">View</button>
                     <a href="<?php echo BASE_URL; ?>/referral-summary" class="btn btn-secondary btn-sm px-3">Reset</a>
@@ -221,6 +265,16 @@ require_once __DIR__ . '/../../includes/header.php';
 </div>
 
 <script>
+    function toggleRefNameSelect(refType) {
+        document.querySelectorAll('.ref-name-wrap').forEach(function(wrap) {
+            const select = wrap.querySelector('select');
+            const isActive = wrap.getAttribute('data-ref-type') === refType;
+            wrap.style.display = isActive ? '' : 'none';
+            select.disabled = !isActive;
+            if (!isActive) select.value = '';
+        });
+    }
+
     function applyRefDatePreset(preset) {
         const fromEl = document.getElementById('refFromDate');
         const toEl = document.getElementById('refToDate');

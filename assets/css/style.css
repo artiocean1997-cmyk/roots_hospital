@@ -9955,3 +9955,7 @@ table th .fa-filter {
 .time-slot-label {
     height: 80px !important;
 }
+
+.cal-status-btn[data-status-filter] { cursor: pointer; opacity: 0.55; transition: opacity 0.15s, box-shadow 0.15s; }
+.cal-status-btn[data-status-filter]:hover { opacity: 0.85; }
+.cal-status-btn[data-status-filter].active { opacity: 1; box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px #09094e; }

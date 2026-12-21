@@ -1121,12 +1121,12 @@ foreach ($todayAppointmentsList as $item) {
 
         <!-- Status Filter Buttons Row (Dynamic counts for Today) -->
         <div class="cal-status-row">
-            <span class="cal-status-btn cal-stat-all" title="Total Today"><?php echo $totalToday; ?></span>
-            <span class="cal-status-btn cal-stat-sch" title="Scheduled / Confirmed">Sch<br><?php echo $scheduledCount; ?></span>
-            <span class="cal-status-btn cal-stat-in" title="In Progress">In<br><?php echo $inProgressCount; ?></span>
-            <span class="cal-status-btn cal-stat-eng" title="Engaged">Eng<br><?php echo $engagedCount; ?></span>
-            <span class="cal-status-btn cal-stat-out" title="Out / Completed">Out<br><?php echo $outCount; ?></span>
-            <span class="cal-status-btn cal-stat-canc" title="Cancelled">Canc<br><?php echo $cancelledCount; ?></span>
+            <span class="cal-status-btn cal-stat-all active" data-status-filter="all" title="Total Today"><?php echo $totalToday; ?></span>
+            <span class="cal-status-btn cal-stat-sch" data-status-filter="sch" title="Scheduled / Confirmed">Sch<br><?php echo $scheduledCount; ?></span>
+            <span class="cal-status-btn cal-stat-in" data-status-filter="in" title="In Progress">In<br><?php echo $inProgressCount; ?></span>
+            <span class="cal-status-btn cal-stat-eng" data-status-filter="eng" title="Engaged">Eng<br><?php echo $engagedCount; ?></span>
+            <span class="cal-status-btn cal-stat-out" data-status-filter="out" title="Out / Completed">Out<br><?php echo $outCount; ?></span>
+            <span class="cal-status-btn cal-stat-canc" data-status-filter="canc" title="Cancelled">Canc<br><?php echo $cancelledCount; ?></span>
             <a href="<?php echo BASE_URL; ?>/calendar?view=<?php echo $view; ?>&date=<?php echo $selectedDate; ?>" class="text-muted text-decoration-none ms-1" title="Refresh">
                 <i class="fa-solid fa-rotate-right"></i>
             </a>
@@ -1183,25 +1183,30 @@ foreach ($todayAppointmentsList as $item) {
                     $statusBadgeClass = 'bg-primary-subtle text-primary';
                     $borderColor = '#2563eb';
                     $stLower = strtolower($tApp['status'] ?? '');
+                    $statusGroup = ($stLower === 'scheduled' || $stLower === 'confirmed') ? 'sch' : 'other';
                     if ($stLower === 'in-progress' || $stLower === 'in progress') {
+                        $statusGroup = 'in';
                         $statusBadgeText = 'In';
                         $statusBadgeClass = 'bg-danger-subtle text-danger';
                         $borderColor = '#ea580c';
                     } elseif ($stLower === 'engaged') {
+                        $statusGroup = 'eng';
                         $statusBadgeText = 'Eng';
                         $statusBadgeClass = 'bg-warning-subtle text-warning';
                         $borderColor = '#f97316';
                     } elseif ($stLower === 'completed' || $stLower === 'out') {
+                        $statusGroup = 'out';
                         $statusBadgeText = 'Out';
                         $statusBadgeClass = 'bg-success-subtle text-success';
                         $borderColor = '#16a34a';
                     } elseif ($stLower === 'cancelled') {
+                        $statusGroup = 'canc';
                         $statusBadgeText = 'Canc';
                         $statusBadgeClass = 'bg-secondary-subtle text-secondary';
                         $borderColor = '#94a3b8';
                     }
                     ?>
-                    <div class="apt-mini-card" 
+                    <div class="apt-mini-card" data-status-group="<?php echo $statusGroup; ?>"
                          style="border-left-color: <?php echo $borderColor; ?>;"
                          onmouseenter="showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($tApp), ENT_QUOTES, 'UTF-8'); ?>)"
                          onclick="showAppointmentPopover(event, <?php echo htmlspecialchars(json_encode($tApp), ENT_QUOTES, 'UTF-8'); ?>)">
@@ -1222,12 +1227,31 @@ foreach ($todayAppointmentsList as $item) {
                         </div>
                     </div>
                 <?php endforeach; ?>
+                <div id="calStatusEmpty" class="empty-state-box text-center p-3 text-muted small d-none">
+                    No appointments for this status
+                </div>
             <?php else: ?>
                 <div class="empty-state-box text-center p-3 text-muted small">
                     No appointments for today
                 </div>
             <?php endif; ?>
         </div>
+        <script>
+            document.querySelectorAll('.cal-status-btn[data-status-filter]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const filter = btn.dataset.statusFilter;
+                    document.querySelectorAll('.cal-status-btn[data-status-filter]').forEach(b => b.classList.toggle('active', b === btn));
+                    let visible = 0;
+                    document.querySelectorAll('.apt-mini-card[data-status-group]').forEach(function (card) {
+                        const show = filter === 'all' || card.dataset.statusGroup === filter;
+                        card.style.display = show ? '' : 'none';
+                        if (show) visible++;
+                    });
+                    const emptyBox = document.getElementById('calStatusEmpty');
+                    if (emptyBox) emptyBox.classList.toggle('d-none', visible > 0);
+                });
+            });
+        </script>
     </div>
 </div>
 

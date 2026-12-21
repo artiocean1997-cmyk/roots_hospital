@@ -1179,10 +1179,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
     $notes = trim(clean_input($conn, $_POST['notes'] ?? ''));
     $items = json_decode($_POST['items_json'] ?? '[]', true);
-    if (!is_array($items) || empty($items)) {
-        echo json_encode(['status' => 'error', 'message' => 'Please select at least one item to create a bill.']);
-        exit();
+    if (!is_array($items)) {
+        $items = [];
     }
+    $items = array_values(array_filter($items, function ($it) {
+        return is_array($it) && ($it['treatment_name'] ?? '') !== 'Due Amount' && empty($it['existing_invoice_id']);
+    }));
     $discountPercent = $_POST['discount_percent'] ?? $billDefaultDiscountPercent;
     if (!is_numeric($discountPercent) || floatval($discountPercent) < 0 || floatval($discountPercent) > 100) {
         echo json_encode(['status' => 'error', 'message' => 'Discount must be between 0 and 100%.']);
@@ -1240,13 +1242,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         exit();
     }
 
+    $finalAmount = round($finalAmount, 2);
     $paidAmount = ($receivePayment && $paymentAmount > 0) ? round($paymentAmount, 2) : 0.0;
-    $dueAmount = max(0.0, round($finalAmount - $paidAmount, 2));
-    $paymentStatus = 'Unpaid';
-    if ($paidAmount >= $finalAmount && $finalAmount > 0) {
-        $paymentStatus = 'Paid';
-    } elseif ($paidAmount > 0) {
-        $paymentStatus = 'Partially Paid';
+    $hasNewItems = !empty($items);
+    if (!$hasNewItems && $paidAmount <= 0) {
+        echo json_encode(['status' => 'error', 'message' => 'Please select at least one item or enter a payment amount.']);
+        exit();
+    }
+    $previousDue = get_patient_outstanding_due($conn, $id);
+    $totalPayable = round($previousDue + ($hasNewItems ? $finalAmount : 0), 2);
+    if ($paidAmount > $totalPayable + 0.005) {
+        echo json_encode(['status' => 'error', 'message' => 'Payment amount cannot be more than total pending amount (₹' . number_format($totalPayable, 2) . ').']);
+        exit();
     }
 
     $invoiceNo = 'INV-' . date('Y') . '-' . mt_rand(1001, 9999);
@@ -1265,57 +1272,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $notesEsc = mysqli_real_escape_string($conn, $combinedNotes);
 
     $invoiceId = 0;
-    $hasRegItem = false;
-    foreach ($items as $chkIt) {
-        if (($chkIt['treatment_name'] ?? '') === 'Due Amount') {
-            $hasRegItem = true;
-            break;
-        }
-    }
-    if ($hasRegItem) {
-        $regChk = mysqli_query($conn, "SELECT id FROM invoices WHERE patient_id = $id AND invoice_no = 'INV-REG-$id' AND paid_amount = 0 LIMIT 1");
-        if ($regChk && ($regRow = mysqli_fetch_assoc($regChk))) {
-            $invoiceId = intval($regRow['id']);
-            $updSql = "UPDATE invoices SET doctor_id = $fallbackDocId, subtotal = $subtotal, tax_amount = $totalTax, discount = $totalDiscount, total_amount = $finalAmount, paid_amount = $paidAmount, due_amount = $dueAmount, payment_status = '$paymentStatus', payment_method = '$methodEsc', payment_account = " . ($accEsc !== '' ? "'$accEsc'" : "NULL") . ", payment_additional_info = " . ($addInfoEsc !== '' ? "'$addInfoEsc'" : "NULL") . ", invoice_date = '$dateEsc', notes = '$notesEsc' WHERE id = $invoiceId";
-            if (!mysqli_query($conn, $updSql)) {
-                echo json_encode(['status' => 'error', 'message' => 'Database error updating invoice: ' . mysqli_error($conn)]);
-                exit();
+    mysqli_begin_transaction($conn);
+    try {
+        if ($hasNewItems) {
+            $invSql = "INSERT INTO invoices (invoice_no, patient_id, center_name, doctor_id, subtotal, tax_amount, discount, total_amount, paid_amount, due_amount, payment_status, payment_method, payment_account, payment_additional_info, invoice_date, notes)
+                       VALUES ('$invNoEsc', $id, '$centerEsc', $fallbackDocId, $subtotal, $totalTax, $totalDiscount, $finalAmount, 0, $finalAmount, '" . invoice_payment_status($finalAmount, 0) . "', '$methodEsc', NULL, NULL, '$dateEsc', '$notesEsc')";
+            if (!mysqli_query($conn, $invSql)) {
+                throw new Exception('Database error creating invoice: ' . mysqli_error($conn));
+            }
+            $invoiceId = intval(mysqli_insert_id($conn));
+            foreach ($items as $it) {
+                $descEsc = mysqli_real_escape_string($conn, trim($it['treatment_name'] ?? 'Treatment'));
+                $toothEsc = mysqli_real_escape_string($conn, trim($it['tooth'] ?? ''));
+                $qty = max(1, intval($it['units'] ?? 1));
+                $unitPrice = max(0.0, floatval($it['price'] ?? 0));
+                $rowTotal = isset($it['total']) ? max(0.0, floatval($it['total'])) : ($unitPrice * $qty);
+                mysqli_query($conn, "INSERT INTO invoice_items (invoice_id, item_description, tooth_no, quantity, unit_price, total_price)
+                                     VALUES ($invoiceId, '$descEsc', '$toothEsc', $qty, $unitPrice, $rowTotal)");
             }
         }
-    }
-    if ($invoiceId === 0) {
-        foreach ($items as $chkIt) {
-            $tName = $chkIt['treatment_name'] ?? '';
-            if ($tName === 'Due Amount') {
-                mysqli_query($conn, "UPDATE invoices SET due_amount = 0, payment_status = 'Paid' WHERE patient_id = $id AND invoice_no = 'INV-REG-$id' AND due_amount > 0");
-            } elseif (!empty($chkIt['existing_invoice_id'])) {
-                $exInvId = intval($chkIt['existing_invoice_id']);
-                mysqli_query($conn, "UPDATE invoices SET due_amount = 0, payment_status = 'Paid' WHERE id = $exInvId AND patient_id = $id");
-            }
-        }
-        $invSql = "INSERT INTO invoices (invoice_no, patient_id, center_name, doctor_id, subtotal, tax_amount, discount, total_amount, paid_amount, due_amount, payment_status, payment_method, payment_account, payment_additional_info, invoice_date, notes)
-                   VALUES ('$invNoEsc', $id, '$centerEsc', $fallbackDocId, $subtotal, $totalTax, $totalDiscount, $finalAmount, $paidAmount, $dueAmount, '$paymentStatus', '$methodEsc', " . ($accEsc !== '' ? "'$accEsc'" : "NULL") . ", " . ($addInfoEsc !== '' ? "'$addInfoEsc'" : "NULL") . ", '$dateEsc', '$notesEsc')";
-        if (!mysqli_query($conn, $invSql)) {
-            echo json_encode(['status' => 'error', 'message' => 'Database error creating invoice: ' . mysqli_error($conn)]);
-            exit();
-        }
-        $invoiceId = intval(mysqli_insert_id($conn));
-    }
-    foreach ($items as $it) {
-        $descEsc = mysqli_real_escape_string($conn, trim($it['treatment_name'] ?? 'Treatment'));
-        $toothEsc = mysqli_real_escape_string($conn, trim($it['tooth'] ?? ''));
-        $qty = max(1, intval($it['units'] ?? 1));
-        $unitPrice = max(0.0, floatval($it['price'] ?? 0));
-        $rowTotal = isset($it['total']) ? max(0.0, floatval($it['total'])) : ($unitPrice * $qty);
-        mysqli_query($conn, "INSERT INTO invoice_items (invoice_id, item_description, tooth_no, quantity, unit_price, total_price)
-                             VALUES ($invoiceId, '$descEsc', '$toothEsc', $qty, $unitPrice, $rowTotal)");
-    }
 
-    if ($receivePayment && $paidAmount > 0) {
-        $payDocSql = $paymentDoctorId > 0 ? $paymentDoctorId : $fallbackDocId;
-        $payNotesEsc = mysqli_real_escape_string($conn, $paymentNotes !== '' ? $paymentNotes : 'Received with invoice ' . $invoiceNo);
-        mysqli_query($conn, "INSERT INTO payments (invoice_id, patient_id, doctor_id, amount, payment_method, payment_account, payment_additional_info, payment_date, notes)
-                             VALUES ($invoiceId, $id, $payDocSql, $paidAmount, '$methodEsc', " . ($accEsc !== '' ? "'$accEsc'" : "NULL") . ", " . ($addInfoEsc !== '' ? "'$addInfoEsc'" : "NULL") . ", '$dateEsc', '$payNotesEsc')");
+        if ($paidAmount > 0) {
+            allocate_patient_payment($conn, $id, $paidAmount, [
+                'doctor_id' => $paymentDoctorId > 0 ? $paymentDoctorId : $fallbackDocId,
+                'payment_method' => $paymentMethod,
+                'payment_account' => $paymentAccount,
+                'payment_additional_info' => $paymentAdditionalInfo,
+                'payment_date' => $invoiceDate,
+                'notes' => $paymentNotes !== '' ? $paymentNotes : ($hasNewItems ? 'Received with invoice ' . $invoiceNo : 'Pending amount received'),
+            ]);
+        }
+        mysqli_commit($conn);
+    } catch (Throwable $e) {
+        mysqli_rollback($conn);
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        exit();
     }
 
     // Mark selected Treatment Done & Treatment Package items as billed
@@ -1365,7 +1356,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     echo json_encode([
         'status' => 'success',
-        'message' => "Invoice $invoiceNo created successfully!",
+        'message' => $hasNewItems ? "Invoice $invoiceNo created successfully!" : 'Payment of ₹' . number_format($paidAmount, 2) . ' received successfully!',
         'invoice_id' => $invoiceId,
         'invoice_no' => $invoiceNo
     ]);
@@ -1396,12 +1387,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     $totalAmt = floatval($invRow['total_amount'] ?? 0);
     $dueAmt = max(0.0, round($totalAmt - $paidAmt, 2));
-    $payStatus = 'Unpaid';
-    if ($paidAmt >= $totalAmt && $totalAmt > 0) {
-        $payStatus = 'Paid';
-    } elseif ($paidAmt > 0) {
-        $payStatus = 'Partially Paid';
-    }
+    $payStatus = invoice_payment_status($totalAmt, $paidAmt);
 
     $docSql = $docId > 0 ? $docId : intval($invRow['doctor_id'] ?? 1);
     $dateEsc = mysqli_real_escape_string($conn, $invDate);
@@ -1416,8 +1402,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         exit();
     }
 
-    $payChk = mysqli_query($conn, "SELECT id FROM payments WHERE invoice_id = $invId AND patient_id = $id ORDER BY id ASC LIMIT 1");
+    $payChk = mysqli_query($conn, "SELECT id FROM payments WHERE invoice_id = $invId AND patient_id = $id ORDER BY id ASC");
     $payRow = $payChk ? mysqli_fetch_assoc($payChk) : null;
+    if ($payChk && mysqli_num_rows($payChk) > 1) {
+        mysqli_query($conn, "DELETE FROM payments WHERE invoice_id = $invId AND patient_id = $id");
+        $payRow = null;
+    }
     if ($paidAmt > 0) {
         if ($payRow) {
             mysqli_query($conn, "UPDATE payments SET doctor_id = $docSql, amount = $paidAmt, payment_method = '$methodEsc', payment_account = $accSql, payment_additional_info = $addSql, payment_date = '$dateEsc', notes = '$notesEsc' WHERE id = " . intval($payRow['id']));
@@ -1429,6 +1419,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 
     echo json_encode(['status' => 'success', 'message' => 'Receipt/Invoice updated successfully!']);
+    exit();
+}
+
+// Handle Collect Payment against Invoice AJAX (Payment tab)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'collect_patient_invoice_payment') {
+    header('Content-Type: application/json');
+    $invId = intval($_POST['invoice_id'] ?? 0);
+    $payAmt = round(max(0.0, floatval($_POST['amount'] ?? 0)), 2);
+    $payDate = trim($_POST['payment_date'] ?? date('Y-m-d'));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $payDate)) {
+        $payDate = date('Y-m-d');
+    }
+    $payMethod = trim($_POST['payment_method'] ?? 'Cash');
+    if (!in_array($payMethod, ['Cash', 'Bank', 'Wallet'], true)) {
+        $payMethod = 'Cash';
+    }
+    $notes = trim($_POST['notes'] ?? '');
+
+    $invRes = mysqli_query($conn, "SELECT * FROM invoices WHERE id = $invId AND patient_id = $id LIMIT 1");
+    if (!$invRes || !($invRow = mysqli_fetch_assoc($invRes))) {
+        echo json_encode(['status' => 'error', 'message' => 'Invoice not found.']);
+        exit();
+    }
+    $totalAmt = floatval($invRow['total_amount'] ?? 0);
+    $alreadyPaid = floatval($invRow['paid_amount'] ?? 0);
+    $pending = round(max(0.0, $totalAmt - $alreadyPaid), 2);
+    if ($payAmt <= 0) {
+        echo json_encode(['status' => 'error', 'message' => 'Please enter a valid amount.']);
+        exit();
+    }
+    if ($payAmt > $pending) {
+        echo json_encode(['status' => 'error', 'message' => 'Amount cannot be more than pending amount (' . number_format($pending, 2) . ').']);
+        exit();
+    }
+
+    $newPaid = round($alreadyPaid + $payAmt, 2);
+    $newDue = round(max(0.0, $totalAmt - $newPaid), 2);
+    $payStatus = invoice_payment_status($totalAmt, $newPaid);
+    $docSql = intval($invRow['doctor_id'] ?? 1);
+    $methodEsc = mysqli_real_escape_string($conn, $payMethod);
+    $dateEsc = mysqli_real_escape_string($conn, $payDate);
+    $notesEsc = mysqli_real_escape_string($conn, $notes);
+
+    mysqli_begin_transaction($conn);
+    $okPay = mysqli_query($conn, "INSERT INTO payments (invoice_id, patient_id, doctor_id, amount, payment_method, payment_date, notes) VALUES ($invId, $id, $docSql, $payAmt, '$methodEsc', '$dateEsc', '$notesEsc')");
+    $okInv = $okPay && mysqli_query($conn, "UPDATE invoices SET paid_amount = $newPaid, due_amount = $newDue, payment_status = '$payStatus', payment_method = '$methodEsc' WHERE id = $invId AND patient_id = $id");
+    if ($okInv) {
+        mysqli_commit($conn);
+        echo json_encode(['status' => 'success', 'message' => 'Payment of ' . number_format($payAmt, 2) . ' received successfully!']);
+    } else {
+        $err = mysqli_error($conn);
+        mysqli_rollback($conn);
+        echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $err]);
+    }
     exit();
 }
 
@@ -1792,6 +1836,41 @@ if ($aptTrRes) {
 // Fetch treatments
 $treatmentsRes = mysqli_query($conn, "SELECT pt.*, d.first_name, d.surname FROM patient_treatments pt LEFT JOIN doctors d ON pt.doctor_id = d.id WHERE pt.patient_id = $id ORDER BY pt.id DESC");
 
+// Charting tab rows: only treatment plan items added from the Dental Chart
+$chartingRows = [];
+$chartingDoctorNames = [];
+foreach ($allDoctorsList as $cdDoc) {
+    $cdPfx = !empty($cdDoc['title']) ? trim($cdDoc['title']) . ' ' : 'Dr. ';
+    $chartingDoctorNames[intval($cdDoc['id'])] = preg_replace('/\s+/', ' ', trim($cdPfx . $cdDoc['first_name'] . ' ' . ($cdDoc['middle_name'] ?? '') . ' ' . $cdDoc['surname']));
+}
+foreach ($patientVisitsList as $cpv) {
+    $cpvPlans = json_decode($cpv['treatment_plan'] ?? '[]', true);
+    if (!is_array($cpvPlans)) {
+        continue;
+    }
+    foreach ($cpvPlans as $cpvPlanIdx => $cpvPlan) {
+        if (($cpvPlan['source'] ?? '') !== 'charting' || !is_array($cpvPlan['items'] ?? null)) {
+            continue;
+        }
+        foreach ($cpvPlan['items'] as $cpvItemIdx => $cpvItem) {
+            if (empty($cpvItem['treatment_name'])) {
+                continue;
+            }
+            $chartingRows[] = [
+                'visit_id' => intval($cpv['id']),
+                'plan_index' => $cpvPlanIdx,
+                'item_index' => $cpvItemIdx,
+                'visit_date' => $cpv['visit_date'],
+                'default_doc_id' => intval($cpv['doctor_id']),
+                'doctor_name' => $chartingDoctorNames[intval($cpvItem['doctor_id'] ?? 0)] ?? ($chartingDoctorNames[intval($cpv['doctor_id'])] ?? '-'),
+                'plan_name' => $cpvPlan['plan_name'] ?? 'Treatment Plan for Charting',
+                'is_completed' => !empty($cpvItem['is_completed']),
+                'item' => $cpvItem
+            ];
+        }
+    }
+}
+
 // Fetch Docs & Images folders and uploaded documents for this patient
 $patientDocFolders = [];
 $pdfRes = mysqli_query($conn, "SELECT id, folder_name FROM patient_doc_folders WHERE patient_id = $id ORDER BY id ASC");
@@ -1891,6 +1970,22 @@ if ($iiRes) {
     }
 }
 
+$invoicePaymentsMap = [];
+$ipRes = mysqli_query($conn, "SELECT invoice_id, amount, payment_method, payment_account, payment_date FROM payments WHERE patient_id = $id ORDER BY payment_date ASC, id ASC");
+if ($ipRes) {
+    while ($ipRow = mysqli_fetch_assoc($ipRes)) {
+        $ipMode = trim($ipRow['payment_method'] ?: 'Cash');
+        if (!empty($ipRow['payment_account'])) {
+            $ipMode .= ' (' . trim($ipRow['payment_account']) . ')';
+        }
+        $invoicePaymentsMap[intval($ipRow['invoice_id'])][] = [
+            'date_formatted' => date('j M, Y', strtotime($ipRow['payment_date'])),
+            'mode' => $ipMode,
+            'amount' => floatval($ipRow['amount'] ?? 0)
+        ];
+    }
+}
+
 $billsLedgerEntries = [];
 $paidInvoiceIdsInPayments = [];
 foreach (array_reverse($invoicesList) as $invItem) {
@@ -1910,7 +2005,12 @@ foreach (array_reverse($invoicesList) as $invItem) {
         'particular' => implode(', ', array_map(fn($x) => $x['desc'], $invoiceItemsMap[$invIdInt] ?? [])),
         'doctor_name' => $docFull,
         'items' => $invoiceItemsMap[$invIdInt] ?? [],
+        'payments' => $invoicePaymentsMap[$invIdInt] ?? [],
         'mode_text' => '',
+        'total_amount' => floatval($invItem['total_amount'] ?? 0),
+        'paid_amount' => floatval($invItem['paid_amount'] ?? 0),
+        'due_amount' => floatval($invItem['due_amount'] ?? 0),
+        'payment_status' => $invItem['payment_status'] ?? '',
         'debit' => floatval($invItem['total_amount'] ?? 0),
         'credit' => 0.0
     ];
@@ -2065,10 +2165,8 @@ require_once __DIR__ . '/../../includes/header.php';
                         <!-- Quick Tool Icons Bar -->
                         <div class="emr-quick-tools justify-content-between px-1">
                             <a href="<?php echo BASE_URL; ?>/calendar" class="emr-tool-btn" title="Calendar" aria-label="Open Calendar"><i class="fa-regular fa-calendar"></i></a>
-                            <!-- <button type="button" class="emr-tool-btn" onclick="openBillsReceiptsModal()" title="Bills/Receipts"><i class="fa-solid fa-file-invoice"></i></button>
-                            <button type="button" class="emr-tool-btn" onclick="openPatientLedgerModal()" title="Ledger"><i class="fa-solid fa-bag-shopping"></i></button> -->
-                            <button type="button" class="emr-tool-btn" title="Bills/Receipts"><i class="fa-solid fa-file-invoice"></i></button>
-                            <button type="button" class="emr-tool-btn" title="Ledger"><i class="fa-solid fa-bag-shopping"></i></button>
+                            <button type="button" class="emr-tool-btn" onclick="openBillsReceiptsModal()" title="Bills/Receipts"><i class="fa-solid fa-file-invoice"></i></button>
+                            <button type="button" class="emr-tool-btn" onclick="openPatientLedgerModal()" title="Ledger"><i class="fa-solid fa-bag-shopping"></i></button>
                             <a href="<?php echo BASE_URL; ?>/patients/edit?id=<?php echo $id; ?>" class="emr-tool-btn" title="Edit Patient"><i class="fa-solid fa-pen"></i></a>
                         </div>
                     </div>
@@ -2190,9 +2288,15 @@ require_once __DIR__ . '/../../includes/header.php';
                 <div class="emr-card">
                     <div class="emr-nav-tabs">
                         <div class="emr-nav-item active" onclick="switchEmrTab('visits')">VISITS</div>
-                        <div class="emr-nav-item" onclick="switchEmrTab('docs')">DOCS & IMAGES</div>
-                        <div class="emr-nav-item" onclick="switchEmrTab('membership')">MEMBERSHIP</div>
                         <div class="emr-nav-item" onclick="switchEmrTab('charting')">CHARTING</div>
+                        <div class="emr-nav-item" onclick="switchEmrTab('docs')">DOCS & IMAGES</div>
+                        <div class="emr-nav-item" onclick="switchEmrTab('payment')">PAYMENT</div>
+                        <!-- <div class="emr-nav-item" onclick="switchEmrTab('membership')">MEMBERSHIP</div> -->
+                        <div class="ms-auto d-flex align-items-center">
+                            <button type="button" class="btn btn-sm btn-primary" onclick="printPatientSummary()" title="Print full patient summary">
+                                <i class="fa-solid fa-print me-1"></i> Summary
+                            </button>
+                        </div>
                     </div>
 
                     <!-- TAB CONTENT: VISITS -->
@@ -2591,9 +2695,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                                 <div class="tp-plan-card" onclick="setActiveTpCard(this)">
                                                     <div class="tp-plan-header">
                                                         <div class="tp-plan-header-inputs">
-                                                            <input type="text" class="outline-input tp-plan-name-input" value="Treatment Plan A" placeholder="Plan Name">
-                                                            <input type="number" step="0.01" min="0" max="100" class="outline-input tp-overall-disc-input" placeholder="Overall Disc %" oninput="applyTpOverallDiscount(this)">
-                                                        </div>
+                                                            <input type="text" class="outline-input tp-plan-name-input" value="Treatment Plan A" placeholder="Plan Name">                                                        </div>
                                                         <div class="tp-plan-header-actions">
                                                             <button type="button" class="tp-add-row-inline-btn" onclick="event.stopPropagation(); addTpRowToPlan(this.closest('.tp-plan-card'))" title="Add Treatment Row">
                                                                 <i class="fa-solid fa-plus"></i> Treatment
@@ -4027,10 +4129,13 @@ require_once __DIR__ . '/../../includes/header.php';
                             <div class="visit-history-divider"></div>
                             <!-- Visit Date Heading -->
                             <div class="emr-visit-bar">
-                                <span class="text-muted"><i class="fa-solid fa-minus"></i></span>
+                                <button type="button" class="cn-saved-collapse-btn" onclick="toggleSavedVisitBody('receipts_all', this)" title="Toggle Receipts">
+                                    <i class="fa-solid fa-minus"></i>
+                                </button>
                                 <span class="emr-date-chip"><?php echo $regDateFormatted; ?></span>
                             </div>
 
+                            <div id="savedVisitBody_receipts_all">
                             <!-- Section: RECEIPTS, REFUNDS, CREDIT NOTES -->
                             <div class="emr-sub-heading">
                                 <span class="emr-status-dot"></span>
@@ -4104,6 +4209,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                     </tbody>
                                 </table>
                             </div>
+                            </div>
                         <?php endif; ?>
 
                         <!-- Expand latest visit only text -->
@@ -4168,6 +4274,36 @@ require_once __DIR__ . '/../../includes/header.php';
                         </div>
                     </div>
 
+                    <!-- TAB CONTENT: PAYMENT -->
+                    <div id="tab_payment" class="p-4 d-none">
+                        <div class="d-flex align-items-center justify-content-between mb-3">
+                            <h6 class="fw-bold mb-0 text-navy">Bills/Receipts</h6>
+                        </div>
+                        <div class="bills-ledger-table-wrap">
+                            <table class="bills-ledger-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 115px;">Date</th>
+                                        <th style="width: 165px;">Voucher</th>
+                                        <th>Particulars</th>
+                                        <th class="text-end" style="width: 115px;">Total</th>
+                                        <th class="text-end" style="width: 115px;">Paid Amount</th>
+                                        <th class="text-end" style="width: 125px;">Pending Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="paymentTabTbody"></tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colspan="3" class="text-center">Total</td>
+                                        <td class="text-end" id="paymentTabTotal">INR 0.00</td>
+                                        <td class="text-end" id="paymentTabPaid">INR 0.00</td>
+                                        <td class="text-end" id="paymentTabPending">INR 0.00</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
                     <!-- TAB CONTENT: CHARTING -->
                     <div id="tab_charting" class="p-4 d-none">
                         <div class="d-flex align-items-center justify-content-between mb-3">
@@ -4176,31 +4312,61 @@ require_once __DIR__ . '/../../includes/header.php';
                                 <i class="fa-solid fa-tooth me-1"></i> Open Dental Chart
                             </a>
                         </div>
-                        <div class="table-responsive">
+                        <div>
                             <table class="emr-table">
                                 <thead>
                                     <tr>
                                         <th>Procedure Name</th>
+                                        <th>Doctor</th>
                                         <th>Tooth #</th>
                                         <th>Cost</th>
-                                        <th>Status</th>
+                                        <th>Notes</th>
                                         <th>Date</th>
+                                        <th class="text-end">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <?php if ($treatmentsRes && mysqli_num_rows($treatmentsRes) > 0): ?>
-                                        <?php while ($tr = mysqli_fetch_assoc($treatmentsRes)): ?>
+                                    <?php if (!empty($chartingRows)): ?>
+                                        <?php foreach ($chartingRows as $cr): ?>
+                                            <?php $crItem = $cr['item']; ?>
                                             <tr>
-                                                <td class="fw-semibold text-dark"><?php echo htmlspecialchars($tr['treatment_name']); ?></td>
-                                                <td><?php echo htmlspecialchars($tr['tooth_numbers'] ?: 'Full Mouth'); ?></td>
-                                                <td>₹<?php echo number_format($tr['final_amount'], 2); ?></td>
-                                                <td><span class="badge bg-secondary"><?php echo htmlspecialchars($tr['status']); ?></span></td>
-                                                <td><?php echo date('d M Y', strtotime($tr['created_at'])); ?></td>
+                                                <td class="fw-semibold text-dark">
+                                                    <?php echo htmlspecialchars($crItem['treatment_name']); ?>
+                                                    <div class="small text-muted fw-normal"><?php echo htmlspecialchars($cr['plan_name']); ?></div>
+                                                </td>
+                                                <td><?php echo htmlspecialchars($cr['doctor_name']); ?></td>
+                                                <td><?php echo htmlspecialchars(!empty($crItem['tooth']) ? $crItem['tooth'] : 'Full Mouth'); ?></td>
+                                                <td>₹<?php echo number_format(floatval($crItem['total'] ?? ($crItem['net_amount'] ?? 0)), 2); ?></td>
+                                                <td class="small text-muted"><?php echo htmlspecialchars(!empty($crItem['notes']) ? $crItem['notes'] : '-'); ?></td>
+                                                <td><?php echo date('d M Y', strtotime($cr['visit_date'])); ?></td>
+                                                <td class="text-end">
+                                                    <?php if (!$cr['is_completed']): ?>
+                                                        <div class="dropdown">
+                                                            <span class="operatory-row-actions" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">
+                                                                <i class="fa-solid fa-ellipsis-vertical"></i>
+                                                            </span>
+                                                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border">
+                                                                <li>
+                                                                    <a class="dropdown-item" href="javascript:void(0);" onclick='openEditVisitTreatmentModal("treatment_plan", <?php echo intval($cr["visit_id"]); ?>, <?php echo intval($cr["plan_index"]); ?>, <?php echo intval($cr["item_index"]); ?>, <?php echo json_encode($crItem, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, <?php echo json_encode($cr["visit_date"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, <?php echo intval($cr["default_doc_id"]); ?>, <?php echo json_encode($cr["plan_name"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>)'>
+                                                                        <i class="fa-regular fa-pen-to-square me-2 text-primary"></i> Edit
+                                                                    </a>
+                                                                </li>
+                                                                <li>
+                                                                    <a class="dropdown-item text-danger" href="javascript:void(0);" onclick="deleteSavedTreatmentPlanItem(<?php echo intval($cr['visit_id']); ?>, <?php echo intval($cr['plan_index']); ?>, <?php echo intval($cr['item_index']); ?>)">
+                                                                        <i class="fa-regular fa-trash-can me-2"></i> Delete
+                                                                    </a>
+                                                                </li>
+                                                            </ul>
+                                                        </div>
+                                                    <?php else: ?>
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Done</span>
+                                                    <?php endif; ?>
+                                                </td>
                                             </tr>
-                                        <?php endwhile; ?>
+                                        <?php endforeach; ?>
                                     <?php else: ?>
                                         <tr>
-                                            <td colspan="5" class="text-center py-4 text-muted">No treatments recorded yet.</td>
+                                            <td colspan="7" class="text-center py-4 text-muted">No charting treatments added yet.</td>
                                         </tr>
                                     <?php endif; ?>
                                 </tbody>
@@ -5425,6 +5591,14 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
                             <span class="bill-totals-label">Final Amount</span>
                             <span id="billFinalAmount">0.00</span>
                         </div>
+                        <div class="bill-totals-grid d-none" id="billPreviousDueRow">
+                            <span class="bill-totals-label">Previous Due</span>
+                            <span id="billPreviousDue">0.00</span>
+                        </div>
+                        <div class="bill-totals-grid bill-final-amount-row d-none" id="billTotalPayableRow">
+                            <span class="bill-totals-label">Total Payable</span>
+                            <span id="billTotalPayable">0.00</span>
+                        </div>
                     </div>
 
                 </div>
@@ -5514,17 +5688,18 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
                         <th style="width: 115px;">Date</th>
                         <th style="width: 165px;">Voucher</th>
                         <th>Particulars</th>
-                        <th class="text-end" style="width: 105px;">Total</th>
-                        <th class="text-end" style="width: 120px;">Debit Amount</th>
-                        <th class="text-end" style="width: 125px;">Credit Amount</th>
+                        <th class="text-end" style="width: 115px;">Total</th>
+                        <th class="text-end" style="width: 115px;">Paid Amount</th>
+                        <th class="text-end" style="width: 125px;">Pending Amount</th>
                     </tr>
                 </thead>
                 <tbody id="billsLedgerTbody"></tbody>
                 <tfoot>
                     <tr>
-                        <td colspan="5" class="text-center">Total</td>
-                        <td class="text-end" id="billsTotalDebit">INR 0.00</td>
-                        <td class="text-end" id="billsTotalCredit">INR 0.00</td>
+                        <td colspan="4" class="text-center">Total</td>
+                        <td class="text-end" id="billsTotalAmount">INR 0.00</td>
+                        <td class="text-end" id="billsTotalPaid">INR 0.00</td>
+                        <td class="text-end" id="billsTotalPending">INR 0.00</td>
                     </tr>
                 </tfoot>
             </table>
@@ -5537,6 +5712,49 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
     </div>
 </div>
 <div id="billsLedgerPrintArea" class="d-none"></div>
+
+<!-- ================= MODAL: COLLECT PAYMENT (PAYMENT TAB) ================= -->
+<div id="collectPaymentModal" class="custom-modal-backdrop d-none">
+    <div class="med-modal-dialog" style="max-width: 460px;">
+        <div class="bills-ledger-header">
+            <span class="bills-ledger-title">Receive Payment</span>
+            <button type="button" class="pkg-sitting-close-btn" onclick="closeCollectPaymentModal()" title="Close">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <form id="collectPaymentForm" onsubmit="saveCollectPayment(event)" class="p-3">
+            <input type="hidden" id="collectPayInvoiceId">
+            <div class="d-flex justify-content-between small mb-3">
+                <span class="fw-semibold" id="collectPayVoucher"></span>
+                <span>Pending: <strong class="text-danger" id="collectPayPendingText">0.00</strong></span>
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-semibold text-muted">Amount</label>
+                <input type="number" step="0.01" min="0.01" id="collectPayAmount" class="form-control" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-semibold text-muted">Payment Date</label>
+                <input type="date" id="collectPayDate" class="form-control" value="<?php echo date('Y-m-d'); ?>" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-semibold text-muted">Payment Mode</label>
+                <select id="collectPayMethod" class="form-select">
+                    <option value="Cash">Cash</option>
+                    <option value="Bank">Bank</option>
+                    <option value="Wallet">Wallet</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-semibold text-muted">Notes</label>
+                <textarea id="collectPayNotes" class="form-control" rows="2"></textarea>
+            </div>
+            <div class="bills-ledger-footer-actions">
+                <button type="button" class="bills-filter-reset-btn" onclick="closeCollectPaymentModal()">Cancel</button>
+                <button type="submit" class="bills-filter-view-btn" id="btnSaveCollectPayment">Pay</button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <!-- ================= MODAL: PATIENT LEDGER ================= -->
 <div id="patientLedgerModal" class="custom-modal-backdrop d-none">
@@ -6970,7 +7188,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         }
 
         // Hide all tabs
-        ['visits', 'docs', 'membership', 'charting'].forEach(name => {
+        ['visits', 'docs', 'membership', 'charting', 'payment'].forEach(name => {
             const el = document.getElementById('tab_' + name);
             if (el) el.classList.add('d-none');
         });
@@ -6980,7 +7198,23 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         if (activeTab) {
             activeTab.classList.remove('d-none');
         }
+        try {
+            sessionStorage.setItem('emrActiveTab_<?php echo $id; ?>', tabName);
+        } catch (e) {}
     }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        let savedEmrTab = new URLSearchParams(window.location.search).get('tab');
+        if (!savedEmrTab) {
+            try {
+                savedEmrTab = sessionStorage.getItem('emrActiveTab_<?php echo $id; ?>');
+            } catch (e) {}
+        }
+        if (savedEmrTab && savedEmrTab !== 'visits') {
+            const navEl = Array.from(document.querySelectorAll('.emr-nav-item')).find(el => (el.getAttribute('onclick') || '').indexOf("'" + savedEmrTab + "'") !== -1);
+            if (navEl) navEl.click();
+        }
+    });
 
     // =====================================================
     // PATIENT VISIT TAB FORM LOGIC
@@ -10845,59 +11079,32 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         if (document.getElementById('billSumSubtotal')) document.getElementById('billSumSubtotal').innerText = fmt(subtotal);
         if (document.getElementById('billSumPatientDiscount')) document.getElementById('billSumPatientDiscount').innerText = fmt(patientDiscount);
         if (document.getElementById('billFinalAmount')) document.getElementById('billFinalAmount').innerText = fmt(currentBillFinalTotal);
+        if (document.getElementById('billPreviousDue')) document.getElementById('billPreviousDue').innerText = fmt(billPreviousDueAmount);
+        if (document.getElementById('billPreviousDueRow')) document.getElementById('billPreviousDueRow').classList.toggle('d-none', billPreviousDueAmount <= 0);
+        const totalPayable = roundBillAmount(currentBillFinalTotal + billPreviousDueAmount);
+        const previousTotalPayable = roundBillAmount(previousFinalTotal + billPreviousDueAmount);
+        if (document.getElementById('billTotalPayable')) document.getElementById('billTotalPayable').innerText = fmt(totalPayable);
+        if (document.getElementById('billTotalPayableRow')) document.getElementById('billTotalPayableRow').classList.toggle('d-none', billPreviousDueAmount <= 0);
 
         const paymentInput = document.getElementById('billPaymentAmountInput');
         if (paymentInput) {
             const paymentAmount = parseFloat(paymentInput.value);
-            if (!Number.isFinite(paymentAmount) || Math.abs(paymentAmount - previousFinalTotal) < 0.005) {
-                paymentInput.value = currentBillFinalTotal.toFixed(2);
+            if (!Number.isFinite(paymentAmount) || Math.abs(paymentAmount - previousTotalPayable) < 0.005) {
+                paymentInput.value = totalPayable.toFixed(2);
             }
         }
     }
 
+    const billPreviousDueAmount = <?php echo json_encode(round($totalDue, 2)); ?>;
+
     function openCreateBillModal(allowPendingOnly = false, pendingAmtOverride = 0) {
         const checkedChks = Array.from(document.querySelectorAll('.bill-item-chk:checked'));
         const allChks = Array.from(document.querySelectorAll('.bill-item-chk'));
-        const regDueAmt = <?php
-                            $rDue = 0;
-                            $rQ = @mysqli_query($conn, "SELECT due_amount FROM invoices WHERE patient_id = $id AND invoice_no = 'INV-REG-$id' AND due_amount > 0 LIMIT 1");
-                            if ($rQ && ($rRow = mysqli_fetch_assoc($rQ))) $rDue = floatval($rRow['due_amount']);
-                            echo $rDue;
-                            ?>;
-        const partialDues = <?php
-                            $pDues = [];
-                            $pQ = @mysqli_query($conn, "SELECT id, invoice_no, due_amount FROM invoices WHERE patient_id = $id AND invoice_no != 'INV-REG-$id' AND due_amount > 0 ORDER BY id ASC");
-                            if ($pQ) {
-                                while ($pRow = mysqli_fetch_assoc($pQ)) {
-                                    $pDues[] = ['id' => intval($pRow['id']), 'invoice_no' => $pRow['invoice_no'], 'due_amount' => floatval($pRow['due_amount'])];
-                                }
-                            }
-                            echo json_encode($pDues);
-                            ?>;
         currentBillSelectedItems = [];
-        if (regDueAmt > 0 && (allowPendingOnly || checkedChks.length > 0)) {
-            currentBillSelectedItems.push({
-                treatment_name: 'Due Amount',
-                price: regDueAmt,
-                units: 1,
-                total: regDueAmt
-            });
-        }
         const chksToUse = checkedChks.length > 0 ? checkedChks : (allowPendingOnly ? allChks : []);
-        if (chksToUse.length === 0 && currentBillSelectedItems.length === 0 && (!allowPendingOnly || partialDues.length === 0)) {
+        if (chksToUse.length === 0 && (!allowPendingOnly || billPreviousDueAmount <= 0)) {
             showToast('Please select at least one Treatment Done or Package item.', 'error');
             return;
-        }
-        if (allowPendingOnly && checkedChks.length === 0 && partialDues.length > 0) {
-            partialDues.forEach(pd => {
-                currentBillSelectedItems.push({
-                    treatment_name: 'Due Payment (' + pd.invoice_no + ')',
-                    price: pd.due_amount,
-                    units: 1,
-                    total: pd.due_amount,
-                    existing_invoice_id: pd.id
-                });
-            });
         }
         chksToUse.forEach(chk => {
             try {
@@ -10907,7 +11114,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
                 // ignore malformed item
             }
         });
-        if (currentBillSelectedItems.length === 0) return;
+        if (currentBillSelectedItems.length === 0 && billPreviousDueAmount <= 0) return;
 
         const discountInput = document.getElementById('billDiscountPercentInput');
         if (discountInput) discountInput.value = billDefaultDiscountPercent.toFixed(2);
@@ -10928,7 +11135,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         const doctorNameLabel = document.getElementById('billPaymentDoctorName');
         if (doctorNameLabel) doctorNameLabel.textContent = doctorName;
         const payAmtIn = document.getElementById('billPaymentAmountInput');
-        if (payAmtIn) payAmtIn.value = currentBillFinalTotal.toFixed(2);
+        if (payAmtIn) payAmtIn.value = roundBillAmount(currentBillFinalTotal + billPreviousDueAmount).toFixed(2);
         const payNotesIn = document.getElementById('billPaymentNotes');
         if (payNotesIn) payNotesIn.value = '';
         const cashRadio = document.querySelector('input[name="bill_payment_mode"][value="Cash"]');
@@ -10948,8 +11155,15 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
 
     function saveCreateBillInvoice(e) {
         e.preventDefault();
-        if (!currentBillSelectedItems.length) {
-            showToast('No items selected for billing.', 'error');
+        const enteredPayAmt = parseFloat(document.getElementById('billPaymentAmountInput')?.value || 0) || 0;
+        if (!currentBillSelectedItems.length && enteredPayAmt <= 0) {
+            showToast('Please enter Payment Amount.', 'error');
+            return;
+        }
+        recalculateCreateBillTotal();
+        const maxPayable = roundBillAmount(currentBillFinalTotal + billPreviousDueAmount);
+        if (enteredPayAmt > maxPayable + 0.005) {
+            showToast('Payment amount cannot be more than total pending amount (₹' + maxPayable.toFixed(2) + ').', 'error');
             return;
         }
         const invDateVal = document.getElementById('billInvoiceDateInput')?.value || '';
@@ -11023,7 +11237,8 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
     }
 
     const billsLedgerMaster = <?php echo json_encode($billsLedgerEntries); ?>;
-    let currentBillsFilteredList = billsLedgerMaster.slice();
+    const billsInvoiceMaster = billsLedgerMaster.filter(entry => entry.type === 'invoice');
+    let currentBillsFilteredList = billsInvoiceMaster.slice();
 
     function formatInrNum(val) {
         return Number(val || 0).toLocaleString('en-IN', {
@@ -11057,20 +11272,20 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         if (fromIn) fromIn.value = '';
         if (toIn) toIn.value = '';
         onBillsFilterModeChange();
-        currentBillsFilteredList = billsLedgerMaster.slice();
+        currentBillsFilteredList = billsInvoiceMaster.slice();
         renderBillsLedgerTable();
     }
 
     function applyBillsLedgerFilter() {
         const isRange = !!(document.getElementById('billsFilterRangeRadio')?.checked);
         if (!isRange) {
-            currentBillsFilteredList = billsLedgerMaster.slice();
+            currentBillsFilteredList = billsInvoiceMaster.slice();
             renderBillsLedgerTable();
             return;
         }
         const fromDate = document.getElementById('billsFromDate')?.value || '';
         const toDate = document.getElementById('billsToDate')?.value || '';
-        currentBillsFilteredList = billsLedgerMaster.filter(entry => {
+        currentBillsFilteredList = billsInvoiceMaster.filter(entry => {
             if (fromDate && entry.raw_date < fromDate) return false;
             if (toDate && entry.raw_date > toDate) return false;
             return true;
@@ -11086,17 +11301,26 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
                 html += '<div class="bills-ledger-items-list">';
                 items.forEach(it => {
                     const toothHtml = it.tooth ? `<div class="bills-ledger-item-tooth">[${escapeHtml(it.tooth)}]</div>` : '';
+                    const amtHtml = items.length > 1 ? `<div class="bills-ledger-item-amt">${formatInrNum(it.total)}</div>` : '';
                     html += `
                         <div class="bills-ledger-item-row">
                             <div class="bills-ledger-item-name">
                                 ${escapeHtml(it.desc || '-')}
                                 ${toothHtml}
                             </div>
-                            <div class="bills-ledger-item-amt">${formatInrNum(it.total)}</div>
+                            ${amtHtml}
                         </div>
                     `;
                 });
                 html += '</div>';
+            }
+            const payments = Array.isArray(entry.payments) ? entry.payments : [];
+            payments.forEach(p => {
+                html += `<div class="text-muted small">Received ${formatInrNum(p.amount)} on ${escapeHtml(p.date_formatted || '')} - ${escapeHtml(p.mode || '')}</div>`;
+            });
+            if (entry.payment_status) {
+                const statusClass = entry.payment_status === 'Paid' ? 'text-success' : (entry.payment_status === 'Partially Paid' ? 'text-warning' : 'text-danger');
+                html += `<div class="small fw-semibold ${statusClass}">${escapeHtml(entry.payment_status)}</div>`;
             }
         } else if (entry.mode_text) {
             html += `<div>${escapeHtml(entry.mode_text)}</div>`;
@@ -11124,16 +11348,18 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
                     <input type="checkbox"
                            class="form-check-input bills-ledger-chk bills-row-chk"
                            data-index="${idx}"
-                           data-debit="${entry.debit || 0}"
-                           data-credit="${entry.credit || 0}"
+                           data-total="${entry.total_amount || 0}"
+                           data-paid="${entry.paid_amount || 0}"
+                           data-pending="${entry.due_amount || 0}"
                            checked
                            onchange="onBillsLedgerRowChkChange()">
                 </td>
                 <td>${escapeHtml(entry.date_formatted || '')}</td>
                 <td>${escapeHtml(entry.voucher || '')}</td>
-                <td colspan="2">${buildBillsEntryDetailsHtml(entry)}</td>
-                <td class="text-end">${entry.debit > 0 ? formatInrNum(entry.debit) : ''}</td>
-                <td class="text-end">${entry.credit > 0 ? formatInrNum(entry.credit) : ''}</td>
+                <td>${buildBillsEntryDetailsHtml(entry)}</td>
+                <td class="text-end">${formatInrNum(entry.total_amount)}</td>
+                <td class="text-end">${formatInrNum(entry.paid_amount)}</td>
+                <td class="text-end">${formatInrNum(entry.due_amount)}</td>
             `;
             tbody.appendChild(tr);
         });
@@ -11141,6 +11367,112 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         if (masterChk) masterChk.checked = true;
         updateBillsLedgerTotals();
     }
+
+    function renderPaymentTabTable() {
+        const tbody = document.getElementById('paymentTabTbody');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        let totalSum = 0;
+        let paidSum = 0;
+        let pendingSum = 0;
+
+        if (billsInvoiceMaster.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No bills or receipts found.</td></tr>';
+        }
+
+        billsInvoiceMaster.forEach((entry, idx) => {
+            const due = parseFloat(entry.due_amount || 0) || 0;
+            totalSum += parseFloat(entry.total_amount || 0) || 0;
+            paidSum += parseFloat(entry.paid_amount || 0) || 0;
+            pendingSum += due;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${escapeHtml(entry.date_formatted || '')}</td>
+                <td>${escapeHtml(entry.voucher || '')}</td>
+                <td>${buildBillsEntryDetailsHtml(entry)}</td>
+                <td class="text-end">${formatInrNum(entry.total_amount)}</td>
+                <td class="text-end">${formatInrNum(entry.paid_amount)}</td>
+                <td class="text-end">${formatInrNum(due)}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        document.getElementById('paymentTabTotal').innerText = 'INR ' + formatInrNum(totalSum);
+        document.getElementById('paymentTabPaid').innerText = 'INR ' + formatInrNum(paidSum);
+        document.getElementById('paymentTabPending').innerText = 'INR ' + formatInrNum(pendingSum);
+    }
+
+    function openCollectPaymentModal(idx) {
+        const entry = billsInvoiceMaster[idx];
+        const modal = document.getElementById('collectPaymentModal');
+        if (!entry || !modal) return;
+        const due = parseFloat(entry.due_amount || 0) || 0;
+        document.getElementById('collectPayInvoiceId').value = entry.id;
+        document.getElementById('collectPayVoucher').innerText = entry.voucher || '';
+        document.getElementById('collectPayPendingText').innerText = formatInrNum(due);
+        const amtIn = document.getElementById('collectPayAmount');
+        amtIn.max = due.toFixed(2);
+        amtIn.value = due.toFixed(2);
+        document.getElementById('collectPayDate').value = '<?php echo date('Y-m-d'); ?>';
+        document.getElementById('collectPayMethod').value = 'Cash';
+        document.getElementById('collectPayNotes').value = '';
+        modal.classList.remove('d-none');
+    }
+
+    function closeCollectPaymentModal() {
+        const modal = document.getElementById('collectPaymentModal');
+        if (modal) modal.classList.add('d-none');
+    }
+
+    function saveCollectPayment(e) {
+        e.preventDefault();
+        const amt = parseFloat(document.getElementById('collectPayAmount').value || 0) || 0;
+        if (amt <= 0) {
+            showToast('Please enter a valid amount.', 'error');
+            return;
+        }
+        const btn = document.getElementById('btnSaveCollectPayment');
+        const orig = btn ? btn.innerText : 'Pay';
+        if (btn) {
+            btn.innerText = 'Saving...';
+            btn.disabled = true;
+        }
+
+        const fd = new FormData();
+        fd.append('action', 'collect_patient_invoice_payment');
+        fd.append('invoice_id', document.getElementById('collectPayInvoiceId').value);
+        fd.append('amount', amt.toFixed(2));
+        fd.append('payment_date', document.getElementById('collectPayDate').value);
+        fd.append('payment_method', document.getElementById('collectPayMethod').value);
+        fd.append('notes', document.getElementById('collectPayNotes').value.trim());
+
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
+                method: 'POST',
+                body: fd
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showToast(data.message, 'success');
+                    setTimeout(() => window.location.reload(), 500);
+                } else {
+                    if (btn) {
+                        btn.innerText = orig;
+                        btn.disabled = false;
+                    }
+                    showToast(data.message || 'Failed to save payment.', 'error');
+                }
+            })
+            .catch(() => {
+                if (btn) {
+                    btn.innerText = orig;
+                    btn.disabled = false;
+                }
+                showToast('Server error while saving payment.', 'error');
+            });
+    }
+
+    document.addEventListener('DOMContentLoaded', renderPaymentTabTable);
 
     function toggleAllBillsLedgerRows(masterChk) {
         const checked = !!(masterChk && masterChk.checked);
@@ -11159,16 +11491,20 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
     }
 
     function updateBillsLedgerTotals() {
-        let debitSum = 0;
-        let creditSum = 0;
+        let totalSum = 0;
+        let paidSum = 0;
+        let pendingSum = 0;
         document.querySelectorAll('#billsLedgerTbody .bills-row-chk:checked').forEach(chk => {
-            debitSum += parseFloat(chk.getAttribute('data-debit') || 0) || 0;
-            creditSum += parseFloat(chk.getAttribute('data-credit') || 0) || 0;
+            totalSum += parseFloat(chk.getAttribute('data-total') || 0) || 0;
+            paidSum += parseFloat(chk.getAttribute('data-paid') || 0) || 0;
+            pendingSum += parseFloat(chk.getAttribute('data-pending') || 0) || 0;
         });
-        const dEl = document.getElementById('billsTotalDebit');
-        const cEl = document.getElementById('billsTotalCredit');
-        if (dEl) dEl.innerText = 'INR ' + formatInrNum(debitSum);
-        if (cEl) cEl.innerText = 'INR ' + formatInrNum(creditSum);
+        const tEl = document.getElementById('billsTotalAmount');
+        const pEl = document.getElementById('billsTotalPaid');
+        const dEl = document.getElementById('billsTotalPending');
+        if (tEl) tEl.innerText = 'INR ' + formatInrNum(totalSum);
+        if (pEl) pEl.innerText = 'INR ' + formatInrNum(paidSum);
+        if (dEl) dEl.innerText = 'INR ' + formatInrNum(pendingSum);
     }
 
     function printReceiptInvoice(invoiceId) {
@@ -11270,6 +11606,33 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         triggerPrintAreaHtml(sectionTitle || 'Patient Record', clone.outerHTML);
     }
 
+    function printPatientSummary() {
+        const sectionIds = [
+            'savedClinicalNotesSection',
+            'savedTreatmentPlansSection',
+            'savedTreatmentDoneSection',
+            'savedTreatmentPackagesSection',
+            'savedPrescriptionsSection',
+            'savedInstructionsSection'
+        ];
+        let html = '';
+        sectionIds.forEach(id => {
+            const sec = document.getElementById(id);
+            if (!sec) return;
+            const clone = sec.cloneNode(true);
+            clone.removeAttribute('id');
+            clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+            clone.querySelectorAll('.d-none').forEach(el => el.classList.remove('d-none'));
+            clone.querySelectorAll('.no-print, .cn-saved-print-btn, .cn-saved-collapse-btn, .operatory-row-actions, .pkg-sitting-note-actions, .dropdown').forEach(el => el.remove());
+            html += `<div class="patient-summary-section mb-4">${clone.outerHTML}</div>`;
+        });
+        if (html === '') {
+            showToast('No records available to print.', 'error');
+            return;
+        }
+        triggerPrintAreaHtml('Patient Summary', html);
+    }
+
     function printClinicalNoteRow(linkEl) {
         const row = linkEl ? linkEl.closest('tr') : null;
         const table = linkEl ? linkEl.closest('table') : null;
@@ -11295,21 +11658,24 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             return;
         }
 
-        let debitSum = 0;
-        let creditSum = 0;
+        let totalSum = 0;
+        let paidSum = 0;
+        let pendingSum = 0;
         let rowsHtml = '';
         checkedIndices.forEach(idx => {
             const entry = currentBillsFilteredList[idx];
             if (!entry) return;
-            debitSum += parseFloat(entry.debit || 0) || 0;
-            creditSum += parseFloat(entry.credit || 0) || 0;
+            totalSum += parseFloat(entry.total_amount || 0) || 0;
+            paidSum += parseFloat(entry.paid_amount || 0) || 0;
+            pendingSum += parseFloat(entry.due_amount || 0) || 0;
             rowsHtml += `
                 <tr>
                     <td>${escapeHtml(entry.date_formatted || '')}</td>
                     <td>${escapeHtml(entry.voucher || '')}</td>
-                    <td colspan="2">${buildBillsEntryDetailsHtml(entry)}</td>
-                    <td class="text-end">${entry.debit > 0 ? formatInrNum(entry.debit) : ''}</td>
-                    <td class="text-end">${entry.credit > 0 ? formatInrNum(entry.credit) : ''}</td>
+                    <td>${buildBillsEntryDetailsHtml(entry)}</td>
+                    <td class="text-end">${formatInrNum(entry.total_amount)}</td>
+                    <td class="text-end">${formatInrNum(entry.paid_amount)}</td>
+                    <td class="text-end">${formatInrNum(entry.due_amount)}</td>
                 </tr>
             `;
         });
@@ -11322,16 +11688,17 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
                         <th>Voucher</th>
                         <th>Particulars</th>
                         <th class="text-end">Total</th>
-                        <th class="text-end">Debit Amount</th>
-                        <th class="text-end">Credit Amount</th>
+                        <th class="text-end">Paid Amount</th>
+                        <th class="text-end">Pending Amount</th>
                     </tr>
                 </thead>
                 <tbody>${rowsHtml}</tbody>
                 <tfoot>
                     <tr>
-                        <td colspan="4" class="text-center">Total</td>
-                        <td class="text-end">INR ${formatInrNum(debitSum)}</td>
-                        <td class="text-end">INR ${formatInrNum(creditSum)}</td>
+                        <td colspan="3" class="text-center">Total</td>
+                        <td class="text-end">INR ${formatInrNum(totalSum)}</td>
+                        <td class="text-end">INR ${formatInrNum(paidSum)}</td>
+                        <td class="text-end">INR ${formatInrNum(pendingSum)}</td>
                     </tr>
                 </tfoot>
             </table>

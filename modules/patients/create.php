@@ -253,7 +253,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             }
                         }
                         $regDate = date('Y-m-d');
-                        mysqli_query($conn, "INSERT INTO invoices (patient_id, doctor_id, invoice_no, invoice_date, total_amount, paid_amount, due_amount, notes) VALUES ($insertedId, $regDocId, '$regInvNo', '$regDate', 200.00, 0.00, 200.00, 'Registration / OPD Charges')");
+                        mysqli_query($conn, "INSERT INTO invoices (patient_id, doctor_id, invoice_no, invoice_date, subtotal, total_amount, paid_amount, due_amount, payment_status, notes) VALUES ($insertedId, $regDocId, '$regInvNo', '$regDate', 200.00, 200.00, 0.00, 200.00, 'Pending', 'Registration')");
+                        $regInvId = intval(mysqli_insert_id($conn));
+                        if ($regInvId > 0) {
+                            mysqli_query($conn, "INSERT INTO invoice_items (invoice_id, item_description, tooth_no, quantity, unit_price, total_price) VALUES ($regInvId, 'Registration', '', 1, 200.00, 200.00)");
+                        }
                     } catch (Throwable $e) {
                         // Ignore if invoices schema differs
                     }

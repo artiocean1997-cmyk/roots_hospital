@@ -33,7 +33,7 @@ $result = mysqli_query($conn, $sql);
         <a href="<?php echo BASE_URL; ?>/billing" class="btn btn-outline-primary <?php echo empty($filter_status) ? 'active' : ''; ?>">All Invoices</a>
         <a href="<?php echo BASE_URL; ?>/billing?status=Paid" class="btn btn-outline-primary <?php echo ($filter_status == 'Paid') ? 'active' : ''; ?>">Paid</a>
         <a href="<?php echo BASE_URL; ?>/billing?status=Partially Paid" class="btn btn-outline-primary <?php echo ($filter_status == 'Partially Paid') ? 'active' : ''; ?>">Partially Paid</a>
-        <a href="<?php echo BASE_URL; ?>/billing?status=Unpaid" class="btn btn-outline-primary <?php echo ($filter_status == 'Unpaid') ? 'active' : ''; ?>">Unpaid (Dues)</a>
+        <a href="<?php echo BASE_URL; ?>/billing?status=Pending" class="btn btn-outline-primary <?php echo ($filter_status == 'Pending') ? 'active' : ''; ?>">Pending (Dues)</a>
     </div>
 </div>
 

@@ -325,7 +325,7 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
             </div>
             <div id="reportSummarySubmenu" class="settings-submenu-list">
                 <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Receipts &amp; Refunds</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Daily Activity Details</a>
+                <a href="<?php echo BASE_URL; ?>/daily-activity" class="settings-submenu-item <?php echo (strpos($currentUri, 'daily_activity.php') !== false || strpos($currentUri, 'daily-activity') !== false) ? 'active' : ''; ?>">Daily Activity Details</a>
                 <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">D.A.R.T. Report</a>
                 <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Dr Occupancy</a>
                 <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Practice Summary</a>

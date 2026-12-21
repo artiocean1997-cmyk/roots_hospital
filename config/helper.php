@@ -265,6 +265,74 @@ function clean_input($conn, $data)
     return mysqli_real_escape_string($conn, $data);
 }
 
+// Invoice payment status helpers
+function invoice_payment_status($totalAmount, $paidAmount)
+{
+    $totalAmount = round(floatval($totalAmount), 2);
+    $paidAmount = round(floatval($paidAmount), 2);
+    if ($totalAmount > 0 && $paidAmount >= $totalAmount) {
+        return 'Paid';
+    }
+    if ($paidAmount > 0) {
+        return 'Partially Paid';
+    }
+    return 'Pending';
+}
+
+function get_patient_outstanding_due($conn, $patientId)
+{
+    $patientId = intval($patientId);
+    $res = mysqli_query($conn, "SELECT COALESCE(SUM(due_amount), 0) AS due FROM invoices WHERE patient_id = $patientId AND due_amount > 0");
+    $row = $res ? mysqli_fetch_assoc($res) : null;
+    return round(floatval($row['due'] ?? 0), 2);
+}
+
+/**
+ * Apply a received amount to the patient's pending invoices, oldest first.
+ * Each invoice touched gets its own row in `payments` and its paid/due/status updated.
+ * Returns the amount that could not be allocated (0 when everything was applied).
+ */
+function allocate_patient_payment($conn, $patientId, $amount, array $opts = [])
+{
+    $patientId = intval($patientId);
+    $remaining = round(floatval($amount), 2);
+    if ($patientId <= 0 || $remaining <= 0) {
+        return max(0.0, $remaining);
+    }
+
+    $doctorSql = !empty($opts['doctor_id']) ? intval($opts['doctor_id']) : 'NULL';
+    $methodEsc = mysqli_real_escape_string($conn, ($opts['payment_method'] ?? '') !== '' ? $opts['payment_method'] : 'Cash');
+    $accSql = ($opts['payment_account'] ?? '') !== '' ? "'" . mysqli_real_escape_string($conn, $opts['payment_account']) . "'" : 'NULL';
+    $addSql = ($opts['payment_additional_info'] ?? '') !== '' ? "'" . mysqli_real_escape_string($conn, $opts['payment_additional_info']) . "'" : 'NULL';
+    $payDate = $opts['payment_date'] ?? date('Y-m-d');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $payDate)) {
+        $payDate = date('Y-m-d');
+    }
+    $notesEsc = mysqli_real_escape_string($conn, $opts['notes'] ?? '');
+
+    $res = mysqli_query($conn, "SELECT id, total_amount, paid_amount, due_amount FROM invoices WHERE patient_id = $patientId AND due_amount > 0 ORDER BY invoice_date ASC, id ASC FOR UPDATE");
+    if (!$res) {
+        return $remaining;
+    }
+    while ($remaining > 0 && ($inv = mysqli_fetch_assoc($res))) {
+        $invId = intval($inv['id']);
+        $due = round(floatval($inv['due_amount']), 2);
+        $apply = round(min($remaining, $due), 2);
+        if ($apply <= 0) {
+            continue;
+        }
+        $newPaid = round(floatval($inv['paid_amount']) + $apply, 2);
+        $newDue = round(max(0.0, $due - $apply), 2);
+        $status = invoice_payment_status($inv['total_amount'], $newPaid);
+
+        mysqli_query($conn, "UPDATE invoices SET paid_amount = $newPaid, due_amount = $newDue, payment_status = '$status', payment_method = '$methodEsc', payment_account = $accSql, payment_additional_info = $addSql WHERE id = $invId");
+        mysqli_query($conn, "INSERT INTO payments (invoice_id, patient_id, doctor_id, amount, payment_method, payment_account, payment_additional_info, payment_date, notes)
+                             VALUES ($invId, $patientId, $doctorSql, $apply, '$methodEsc', $accSql, $addSql, '$payDate', '$notesEsc')");
+        $remaining = round($remaining - $apply, 2);
+    }
+    return max(0.0, $remaining);
+}
+
 // Flash message helpers
 function set_flash($type, $msg)
 {

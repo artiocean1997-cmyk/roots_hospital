@@ -1,7 +1,8 @@
 <?php
 // C:\xampp\htdocs\roots_hospital\modules\treatments\chart.php
 $pageTitle = "Interactive Dental Odontogram Chart";
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../config/db.php';
+check_auth();
 
 $patient_id = intval($_GET['patient_id'] ?? 0);
 $patient = null;
@@ -13,8 +14,110 @@ if ($patient_id > 0) {
     }
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_chart_treatment_plan') {
+    $postPatientId = intval($_POST['patient_id'] ?? 0);
+    $treatmentId = intval($_POST['catalog_id'] ?? 0);
+    $price = round(max(0.0, floatval($_POST['cost'] ?? 0)), 2);
+    $notes = trim($_POST['clinical_notes'] ?? '');
+    $teeth = array_values(array_filter(array_map('trim', explode(',', $_POST['tooth_numbers'] ?? '')), 'strlen'));
+
+    $trRow = null;
+    if ($treatmentId > 0) {
+        $trRes = mysqli_query($conn, "SELECT id, name FROM treatments WHERE id = $treatmentId LIMIT 1");
+        $trRow = $trRes ? mysqli_fetch_assoc($trRes) : null;
+    }
+    $pChk = $postPatientId > 0 ? mysqli_query($conn, "SELECT id FROM patients WHERE id = $postPatientId LIMIT 1") : false;
+
+    if (!$pChk || mysqli_num_rows($pChk) === 0) {
+        set_flash('danger', 'Please choose a patient first.');
+    } elseif (!$trRow) {
+        set_flash('danger', 'Please select a procedure.');
+    } else {
+        $doctorId = intval($_POST['doctor_id'] ?? 0);
+        if ($doctorId <= 0) {
+            $doctorId = intval($_SESSION['doctor_id'] ?? 0);
+        }
+        if ($doctorId <= 0) {
+            $dRes = mysqli_query($conn, "SELECT id FROM doctors ORDER BY id ASC LIMIT 1");
+            if ($dRes && ($dRow = mysqli_fetch_assoc($dRes))) {
+                $doctorId = intval($dRow['id']);
+            }
+        }
+        $units = max(1, count($teeth));
+        $total = round($price * $units, 2);
+        $item = [
+            'doctor_id' => $doctorId > 0 ? strval($doctorId) : '',
+            'tooth' => implode(', ', $teeth),
+            'treatment_id' => strval($treatmentId),
+            'treatment_name' => $trRow['name'],
+            'price' => $price,
+            'units' => $units,
+            'disc_pct' => 0,
+            'disc' => 0,
+            'net_amount' => $total,
+            'total' => $total,
+            'notes' => $notes
+        ];
+
+        $today = date('Y-m-d');
+        $vRes = mysqli_query($conn, "SELECT id, treatment_plan FROM patient_visits WHERE patient_id = $postPatientId AND visit_date = '$today' ORDER BY id DESC LIMIT 1");
+        $visit = $vRes ? mysqli_fetch_assoc($vRes) : null;
+        $plans = $visit ? json_decode($visit['treatment_plan'] ?? '[]', true) : [];
+        if (!is_array($plans)) {
+            $plans = [];
+        }
+        $chartPlanIdx = null;
+        foreach ($plans as $pIdx => $pBlock) {
+            if (($pBlock['source'] ?? '') === 'charting') {
+                $chartPlanIdx = $pIdx;
+                break;
+            }
+        }
+        if ($chartPlanIdx === null) {
+            $plans[] = ['plan_name' => 'Treatment Plan for Charting', 'source' => 'charting', 'overall_disc_pct' => 0, 'totals' => [], 'items' => []];
+            $chartPlanIdx = count($plans) - 1;
+        }
+        $plans[$chartPlanIdx]['items'][] = $item;
+        $sumDisc = $sumNet = $sumTotal = 0;
+        foreach ($plans[$chartPlanIdx]['items'] as $pIt) {
+            $sumDisc += floatval($pIt['disc'] ?? 0);
+            $sumNet += floatval($pIt['net_amount'] ?? 0);
+            $sumTotal += floatval($pIt['total'] ?? 0);
+        }
+        $plans[$chartPlanIdx]['totals'] = ['disc' => round($sumDisc, 2), 'net' => round($sumNet, 2), 'total' => round($sumTotal, 2)];
+        $planEsc = mysqli_real_escape_string($conn, json_encode($plans));
+
+        if ($visit) {
+            $saved = mysqli_query($conn, "UPDATE patient_visits SET treatment_plan = '$planEsc' WHERE id = " . intval($visit['id']));
+        } else {
+            $saved = mysqli_query($conn, "INSERT INTO patient_visits (patient_id, doctor_id, visit_date, treatment_plan, treatment_done, clinical_details, package_details, prescriptions)
+                                          VALUES ($postPatientId, $doctorId, '$today', '$planEsc', '[]', '[]', '[]', '[]')");
+        }
+        if ($saved) {
+            set_flash('success', $trRow['name'] . ' added to patient Treatment Plan.');
+            header('Location: ' . BASE_URL . '/patients/view?id=' . $postPatientId . '&tab=charting');
+            exit();
+        } else {
+            set_flash('danger', 'Unable to save Treatment Plan: ' . mysqli_error($conn));
+        }
+    }
+    header('Location: ' . BASE_URL . '/treatments/chart?patient_id=' . $postPatientId);
+    exit();
+}
+
+require_once __DIR__ . '/../../includes/header.php';
+
 // Fetch all patients for selection
 $patientsList = mysqli_query($conn, "SELECT id, name, patient_code, phone FROM patients ORDER BY name ASC");
+
+$doctorsList = [];
+$docRes = mysqli_query($conn, "SELECT id, title, first_name, middle_name, surname FROM doctors WHERE is_active = 1 AND (role IS NULL OR role != 'Staff') ORDER BY first_name ASC");
+if ($docRes) {
+    while ($dr = mysqli_fetch_assoc($docRes)) {
+        $doctorsList[] = $dr;
+    }
+}
+$defaultDoctorId = intval($_SESSION['doctor_id'] ?? 0);
 
 // Fetch catalog
 $catalogList = mysqli_query($conn, "SELECT t.*, t.default_charges AS cost, COALESCE(tc.name, 'Not Specified') AS category FROM treatments t LEFT JOIN treatment_categories tc ON t.treatment_category_id = tc.id WHERE t.is_active = 1 ORDER BY t.name ASC");
@@ -31,12 +134,12 @@ if ($patient_id > 0) {
 
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-        <h4 class="fw-bold mb-1 text-dark">Interactive Dental Chart (Adult FDI 11-48)</h4>
+        <h4 class="fw-bold mb-1 text-dark">Interactive Dental Chart</h4>
         <p class="text-muted small mb-0">Select individual teeth, quadrant sets and plan dental procedures visually.</p>
     </div>
     <div class="d-flex gap-2">
-        <a href="<?php echo BASE_URL; ?>/treatments" class="btn btn-outline-secondary">
-            <i class="fa-solid fa-list me-1"></i> Treatments List
+        <a href="<?php echo $patient ? BASE_URL . '/patients/view?id=' . intval($patient['id']) . '&tab=charting' : BASE_URL . '/patients'; ?>" class="btn btn-outline-secondary">
+            <i class="fa-solid fa-arrow-left me-1"></i> Back
         </a>
     </div>
 </div>
@@ -76,7 +179,7 @@ if ($patient_id > 0) {
         <div class="content-card p-4">
             <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4">
                 <div>
-                    <h6 class="fw-bold mb-0 text-dark">Adult Permanent Dentition (FDI Two-Digit Chart)</h6>
+                    <h6 class="fw-bold mb-0 text-dark">Dental Chart</h6>
                     <small class="text-muted">Click tooth number to highlight or select for procedure</small>
                 </div>
                 <button type="button" class="btn btn-sm btn-light border" onclick="clearSelectedTeeth()">
@@ -173,7 +276,8 @@ if ($patient_id > 0) {
                 </div>
             <?php endif; ?>
 
-            <form method="POST" action="<?php echo BASE_URL; ?>/treatments/create">
+            <form method="POST" action="">
+                <input type="hidden" name="action" value="add_chart_treatment_plan">
                 <input type="hidden" name="patient_id" value="<?php echo $patient_id; ?>">
                 
                 <div class="mb-3">
@@ -182,8 +286,23 @@ if ($patient_id > 0) {
                 </div>
 
                 <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">Doctor</label>
+                    <select name="doctor_id" class="form-select" required>
+                        <option value="">-- Choose Doctor --</option>
+                        <?php foreach ($doctorsList as $dIdx => $doc): ?>
+                            <?php
+                            $docPrefix = !empty($doc['title']) ? trim($doc['title']) . ' ' : 'Dr. ';
+                            $docName = preg_replace('/\s+/', ' ', trim($docPrefix . $doc['first_name'] . ' ' . ($doc['middle_name'] ?? '') . ' ' . $doc['surname']));
+                            $isSelected = $defaultDoctorId > 0 ? intval($doc['id']) === $defaultDoctorId : $dIdx === 0;
+                            ?>
+                            <option value="<?php echo intval($doc['id']); ?>" <?php echo $isSelected ? 'selected' : ''; ?>><?php echo htmlspecialchars($docName); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="mb-3">
                     <label class="form-label small fw-semibold text-muted">Select Standard Procedure</label>
-                    <select name="catalog_id" id="catalogSelect" class="form-select" onchange="onCatalogChange(this)">
+                    <select name="catalog_id" id="catalogSelect" class="form-select" onchange="onCatalogChange(this)" required>
                         <option value="">-- Choose Procedure --</option>
                         <?php if ($catalogList): ?>
                             <?php while ($cat = mysqli_fetch_assoc($catalogList)): ?>
@@ -196,28 +315,8 @@ if ($patient_id > 0) {
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold text-muted">Treatment Name</label>
-                    <input type="text" id="treatmentNameInput" name="treatment_name" class="form-control" placeholder="e.g. Root Canal Treatment" required>
-                </div>
-
-                <div class="row g-2 mb-3">
-                    <div class="col-6">
-                        <label class="form-label small fw-semibold text-muted">Estimated Cost (₹)</label>
-                        <input type="number" step="0.01" id="costInput" name="cost" class="form-control" value="0.00" required>
-                    </div>
-                    <div class="col-6">
-                        <label class="form-label small fw-semibold text-muted">Discount (₹)</label>
-                        <input type="number" step="0.01" id="discountInput" name="discount" class="form-control" value="0.00">
-                    </div>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold text-muted">Initial Status</label>
-                    <select name="status" class="form-select">
-                        <option value="Planned">Planned</option>
-                        <option value="In-Progress">In-Progress</option>
-                        <option value="Completed">Completed</option>
-                    </select>
+                    <label class="form-label small fw-semibold text-muted">Estimated Cost (₹)</label>
+                    <input type="number" step="0.01" min="0" id="costInput" name="cost" class="form-control" value="0.00" required>
                 </div>
 
                 <div class="mb-3">
@@ -226,7 +325,7 @@ if ($patient_id > 0) {
                 </div>
 
                 <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold" <?php echo !$patient ? 'disabled' : ''; ?>>
-                    <i class="fa-solid fa-plus me-1"></i> Add to Patient EMR
+                    <i class="fa-solid fa-plus me-1"></i> Add to Treatment Plan
                 </button>
             </form>
         </div>
@@ -258,7 +357,6 @@ if ($patient_id > 0) {
     function onCatalogChange(sel) {
         const opt = sel.options[sel.selectedIndex];
         if (opt && opt.value) {
-            document.getElementById('treatmentNameInput').value = opt.getAttribute('data-name');
             document.getElementById('costInput').value = opt.getAttribute('data-cost');
         }
     }

@@ -60,4 +60,14 @@ if ($invFkRes && mysqli_num_rows($invFkRes) > 0) {
     $messages[] = "invoices: dropped foreign key invoices_ibfk_2";
 }
 
+// 7. invoices: payment_status Unpaid -> Pending
+$psRes = mysqli_query($conn, "SHOW COLUMNS FROM invoices LIKE 'payment_status'");
+$psRow = $psRes ? mysqli_fetch_assoc($psRes) : null;
+if ($psRow && strpos($psRow['Type'], "'Pending'") === false) {
+    mysqli_query($conn, "ALTER TABLE invoices MODIFY payment_status ENUM('Unpaid','Pending','Partially Paid','Paid') DEFAULT 'Pending'");
+    mysqli_query($conn, "UPDATE invoices SET payment_status = 'Pending' WHERE payment_status = 'Unpaid'");
+    mysqli_query($conn, "ALTER TABLE invoices MODIFY payment_status ENUM('Pending','Partially Paid','Paid') DEFAULT 'Pending'");
+    $messages[] = "invoices: payment_status now uses Pending instead of Unpaid";
+}
+
 echo $messages ? implode("\n", $messages) : "Database is already up to date.";

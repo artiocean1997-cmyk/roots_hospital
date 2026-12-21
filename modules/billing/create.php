@@ -27,12 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $payment_method = clean_input($conn, $_POST['payment_method'] ?? 'Cash');
     $notes = clean_input($conn, $_POST['notes'] ?? '');
 
-    $payment_status = 'Unpaid';
-    if ($paid_amount >= $total_amount && $total_amount > 0) {
-        $payment_status = 'Paid';
-    } elseif ($paid_amount > 0 && $paid_amount < $total_amount) {
-        $payment_status = 'Partially Paid';
-    }
+    $payment_status = invoice_payment_status($total_amount, $paid_amount);
 
     if ($patient_id <= 0 || $total_amount <= 0) {
         $error = "Please choose a patient and add valid procedure items to the invoice!";

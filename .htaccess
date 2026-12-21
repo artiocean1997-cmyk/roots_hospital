@@ -276,5 +276,6 @@ Options -Indexes
 
     RewriteRule ^reports/?$ modules/reports/index.php [L,QSA]
     RewriteRule ^referral-summary/?$ modules/reports/referral_summary.php [L,QSA]
+    RewriteRule ^daily-activity/?$ modules/reports/daily_activity.php [L,QSA]
 
 </IfModule>
