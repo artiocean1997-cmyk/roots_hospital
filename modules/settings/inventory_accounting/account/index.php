@@ -13,7 +13,7 @@ $pageTitle = "Account List";
 $statusFilter = isset($_GET['status']) ? clean_input($conn, $_GET['status']) : 'Active';
 $accountTypeFilter = isset($_GET['account_type']) ? clean_input($conn, $_GET['account_type']) : 'All';
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
-$perPage = 10;
+$perPage = list_per_page(10);
 $offset = ($page - 1) * $perPage;
 
 // 1. Fetch Dynamic Payment Mode Items categorized by their Payment Mode Category
@@ -150,7 +150,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.printable-area', 'account-list.pdf', 'Account List')" class="export-icon-btn export-pdf" title="Download PDF">
                 <i class="fa-solid fa-file-pdf"></i>
             </a>
-            <a href="javascript:void(0);" onclick="window.print();" class="export-icon-btn export-print" title="Print">
+            <a href="javascript:void(0);" onclick="printTableAsPDF('.printable-area', 'account-list.pdf', 'Account List')" class="export-icon-btn export-print" title="Print">
                 <i class="fa-solid fa-print"></i>
             </a>
         </div>
@@ -279,6 +279,18 @@ require_once __DIR__ . '/../../../../includes/header.php';
                                 <select name="group_id" id="account_group_select" class="outline-input" required onchange="handleGroupChange(this)">
                                     <option value="">Select Account Group</option>
 
+                                    <?php if (!empty($allGroups)): ?>
+                                        <optgroup label="Account Groups">
+                                            <?php foreach ($allGroups as $g): ?>
+                                                <option value="<?php echo intval($g['id']); ?>"
+                                                    data-type="<?php echo htmlspecialchars($g['account_type']); ?>"
+                                                    data-group="<?php echo htmlspecialchars($g['group_name']); ?>">
+                                                    <?php echo htmlspecialchars($g['group_name']); ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endif; ?>
+
                                     <!-- Dynamic Payment Mode Modules & Data Groups -->
                                     <?php if (!empty($paymentModeGroups)): ?>
                                         <?php foreach ($paymentModeGroups as $moduleTitle => $items): ?>
@@ -366,6 +378,8 @@ require_once __DIR__ . '/../../../../includes/header.php';
     }
 
     function openAddAccountModal() {
+        const tempOpt = document.getElementById('account_group_temp_option');
+        if (tempOpt) tempOpt.remove();
         document.getElementById('accountForm').reset();
         document.getElementById('form_action').value = 'create_account';
         document.getElementById('account_id').value = '';
@@ -389,21 +403,46 @@ require_once __DIR__ . '/../../../../includes/header.php';
 
         // Select group
         const grpSelect = document.getElementById('account_group_select');
-        let matched = false;
+        const tempOpt = document.getElementById('account_group_temp_option');
+        if (tempOpt) tempOpt.remove();
 
-        // First attempt match by value or data-group or text
-        for (let i = 0; i < grpSelect.options.length; i++) {
-            const opt = grpSelect.options[i];
-            if (opt.value == item.group_id ||
-                (opt.getAttribute('data-group') && opt.getAttribute('data-group').trim().toLowerCase() === (item.account_group || '').trim().toLowerCase()) ||
-                opt.text.trim().toLowerCase() === (item.account_group || '').trim().toLowerCase()) {
-                grpSelect.selectedIndex = i;
-                matched = true;
-                break;
+        const groupId = parseInt(item.group_id) || 0;
+        const groupName = (item.account_group || '').trim().toLowerCase();
+        let matchIndex = -1;
+
+        if (groupId > 0) {
+            for (let i = 0; i < grpSelect.options.length; i++) {
+                if (grpSelect.options[i].value === String(groupId)) {
+                    matchIndex = i;
+                    break;
+                }
             }
         }
 
-        if (matched) {
+        if (matchIndex === -1 && groupName !== '') {
+            for (let i = 0; i < grpSelect.options.length; i++) {
+                const opt = grpSelect.options[i];
+                const dataGroup = (opt.getAttribute('data-group') || '').trim().toLowerCase();
+                if (dataGroup === groupName || opt.text.trim().toLowerCase() === groupName) {
+                    matchIndex = i;
+                    break;
+                }
+            }
+        }
+
+        if (matchIndex === -1 && groupName !== '') {
+            const opt = document.createElement('option');
+            opt.id = 'account_group_temp_option';
+            opt.value = groupId > 0 ? String(groupId) : item.account_group;
+            opt.text = item.account_group;
+            opt.setAttribute('data-type', item.account_type || '');
+            opt.setAttribute('data-group', item.account_group);
+            grpSelect.insertBefore(opt, grpSelect.options[1] || null);
+            matchIndex = 1;
+        }
+
+        if (matchIndex > 0) {
+            grpSelect.selectedIndex = matchIndex;
             handleGroupChange(grpSelect);
         } else {
             document.getElementById('account_type_display').value = item.account_type || '';

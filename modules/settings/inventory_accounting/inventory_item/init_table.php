@@ -9,6 +9,7 @@ $sql = "CREATE TABLE IF NOT EXISTS inventory_items (
     preferred_brands VARCHAR(255) NULL,
     uom_code VARCHAR(50) NULL,
     uom_description VARCHAR(150) NULL,
+    stock_count INT NOT NULL DEFAULT 0,
     notes TEXT NULL,
     is_active TINYINT(1) DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -19,6 +20,12 @@ if (mysqli_query($conn, $sql)) {
     echo "TABLE_OK\n";
 } else {
     echo "ERROR: " . mysqli_error($conn) . "\n";
+}
+
+$colRes = mysqli_query($conn, "SHOW COLUMNS FROM inventory_items LIKE 'stock_count'");
+if ($colRes && mysqli_num_rows($colRes) === 0) {
+    mysqli_query($conn, "ALTER TABLE inventory_items ADD COLUMN stock_count INT NOT NULL DEFAULT 0 AFTER uom_description");
+    echo "STOCK_COUNT_ADDED\n";
 }
 
 // Get a category id if exists

@@ -2,10 +2,12 @@
 // C:\xampp\htdocs\roots_hospital\modules\settings\inventory_accounting\inventory_item\store.php
 require_once __DIR__ . '/../../../../config/db.php';
 check_auth();
+ensure_inventory_item_reorder_columns($conn);
 
 header('Content-Type: application/json');
 
 $action = clean_input($conn, $_POST['form_action'] ?? '');
+$optionalQty = fn($key) => trim($_POST[$key] ?? '') === '' ? null : max(0, intval($_POST[$key]));
 
 if ($action === 'create_item') {
     $item_name = clean_input($conn, $_POST['item_name'] ?? '');
@@ -13,6 +15,9 @@ if ($action === 'create_item') {
     $preferred_brands = clean_input($conn, $_POST['preferred_brands'] ?? '');
     $uom_code = clean_input($conn, $_POST['uom_code'] ?? '');
     $uom_description = clean_input($conn, $_POST['uom_description'] ?? '');
+    $stock_count = max(0, intval($_POST['stock_count'] ?? 0));
+    $reorder_level = $optionalQty('reorder_level');
+    $reorder_qty = $optionalQty('reorder_qty');
     $notes = clean_input($conn, $_POST['notes'] ?? '');
     $is_active = isset($_POST['is_active']) ? 1 : 0;
 
@@ -21,8 +26,8 @@ if ($action === 'create_item') {
         exit;
     }
 
-    $stmt = mysqli_prepare($conn, "INSERT INTO inventory_items (item_name, category_id, preferred_brands, uom_code, uom_description, notes, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    mysqli_stmt_bind_param($stmt, "sissssi", $item_name, $category_id, $preferred_brands, $uom_code, $uom_description, $notes, $is_active);
+    $stmt = mysqli_prepare($conn, "INSERT INTO inventory_items (item_name, category_id, preferred_brands, uom_code, uom_description, stock_count, reorder_level, reorder_qty, notes, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    mysqli_stmt_bind_param($stmt, "sisssiiisi", $item_name, $category_id, $preferred_brands, $uom_code, $uom_description, $stock_count, $reorder_level, $reorder_qty, $notes, $is_active);
 
     if (mysqli_stmt_execute($stmt)) {
         echo json_encode(['status' => 'success', 'message' => 'Inventory item added successfully!']);
@@ -39,6 +44,9 @@ if ($action === 'edit_item') {
     $preferred_brands = clean_input($conn, $_POST['preferred_brands'] ?? '');
     $uom_code = clean_input($conn, $_POST['uom_code'] ?? '');
     $uom_description = clean_input($conn, $_POST['uom_description'] ?? '');
+    $stock_count = max(0, intval($_POST['stock_count'] ?? 0));
+    $reorder_level = $optionalQty('reorder_level');
+    $reorder_qty = $optionalQty('reorder_qty');
     $notes = clean_input($conn, $_POST['notes'] ?? '');
     $is_active = isset($_POST['is_active']) ? 1 : 0;
 
@@ -47,8 +55,8 @@ if ($action === 'edit_item') {
         exit;
     }
 
-    $stmt = mysqli_prepare($conn, "UPDATE inventory_items SET item_name = ?, category_id = ?, preferred_brands = ?, uom_code = ?, uom_description = ?, notes = ?, is_active = ? WHERE id = ?");
-    mysqli_stmt_bind_param($stmt, "sissssii", $item_name, $category_id, $preferred_brands, $uom_code, $uom_description, $notes, $is_active, $id);
+    $stmt = mysqli_prepare($conn, "UPDATE inventory_items SET item_name = ?, category_id = ?, preferred_brands = ?, uom_code = ?, uom_description = ?, stock_count = ?, reorder_level = ?, reorder_qty = ?, notes = ?, is_active = ? WHERE id = ?");
+    mysqli_stmt_bind_param($stmt, "sisssiiisii", $item_name, $category_id, $preferred_brands, $uom_code, $uom_description, $stock_count, $reorder_level, $reorder_qty, $notes, $is_active, $id);
 
     if (mysqli_stmt_execute($stmt)) {
         echo json_encode(['status' => 'success', 'message' => 'Inventory item updated successfully!']);

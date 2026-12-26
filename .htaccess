@@ -241,11 +241,38 @@ Options -Indexes
     RewriteRule ^logout/?$ logout.php [L,QSA]
     RewriteRule ^admin/?$ modules/settings/index.php [L,QSA]
 
+    # Admin > Team
+    RewriteRule ^doctor-unavailability/?$ modules/admin/team/doctor_unavailability/index.php [L,QSA]
+    RewriteRule ^doctor-unavailability/store\.php$ modules/admin/team/doctor_unavailability/store.php [L,QSA]
+    RewriteRule ^doctor-unavailability/export\.php$ modules/admin/team/doctor_unavailability/export.php [L,QSA]
+
+    # Admin > Accounting
+    RewriteRule ^settlements/?$ modules/admin/accounting/settlement/index.php [L,QSA]
+    RewriteRule ^settlements/store\.php$ modules/admin/accounting/settlement/store.php [L,QSA]
+    RewriteRule ^payment-receive/?$ modules/admin/accounting/payment_receive/index.php [L,QSA]
+    RewriteRule ^payment-receive/store\.php$ modules/admin/accounting/payment_receive/store.php [L,QSA]
+    RewriteRule ^payment-made/?$ modules/admin/accounting/payment_made/index.php [L,QSA]
+    RewriteRule ^payment-made/store\.php$ modules/admin/accounting/payment_made/store.php [L,QSA]
+
+    # Admin > Inventory
+    RewriteRule ^inventory-purchase/?$ modules/admin/inventory/purchase/index.php [L,QSA]
+    RewriteRule ^inventory-purchase/store\.php$ modules/admin/inventory/purchase/store.php [L,QSA]
+    RewriteRule ^inventory-consume/?$ modules/admin/inventory/consume/index.php [L,QSA]
+    RewriteRule ^inventory-consume/store\.php$ modules/admin/inventory/consume/store.php [L,QSA]
+
+    # Admin > Tasks
+    RewriteRule ^recurring-task/?$ modules/admin/tasks/recurring_task/index.php [L,QSA]
+    RewriteRule ^recurring-task/store\.php$ modules/admin/tasks/recurring_task/store.php [L,QSA]
+
     # Shared API helpers
     RewriteRule ^api/toggle-status/?$ modules/common/toggle_status.php [L,QSA]
     RewriteRule ^api/quick-add-master/?$ modules/common/quick_add_master.php [L,QSA]
     RewriteRule ^api/update-profile/?$ modules/common/update_own_profile.php [L,QSA]
     RewriteRule ^api/change-password/?$ modules/common/change_own_password.php [L,QSA]
+    RewriteRule ^api/log-activity/?$ modules/common/log_action.php [L,QSA]
+
+    # Admin > Activity Log
+    RewriteRule ^activity-log/?$ modules/admin/activity_log/index.php [L,QSA]
 
     RewriteRule ^appointments/?$ modules/appointments/index.php [L,QSA]
     RewriteRule ^appointments/create/?$ modules/appointments/create.php [L,QSA]
@@ -276,6 +303,29 @@ Options -Indexes
 
     RewriteRule ^reports/?$ modules/reports/index.php [L,QSA]
     RewriteRule ^referral-summary/?$ modules/reports/referral_summary.php [L,QSA]
+    RewriteRule ^patient-summary/?$ modules/reports/patient_summary.php [L,QSA]
+    RewriteRule ^patients-in-period/?$ modules/reports/patients_in_period.php [L,QSA]
+    RewriteRule ^never-visited-patients/?$ modules/reports/never_visited_patients.php [L,QSA]
+    RewriteRule ^appointments-by-scheduled-date/?$ modules/reports/appointment_list.php [L,QSA]
+    RewriteRule ^appointments-by-booked-date/?$ modules/reports/appointment_list.php?by=booked [L,QSA]
+    RewriteRule ^treatments-done/?$ modules/reports/treatments_done.php [L,QSA]
+    RewriteRule ^treatment-plans/?$ modules/reports/treatment_plans.php [L,QSA]
+    RewriteRule ^patients-for-treatment/?$ modules/reports/patients_for_treatment.php [L,QSA]
+    RewriteRule ^prescription-list/?$ modules/reports/prescription_list.php [L,QSA]
     RewriteRule ^daily-activity/?$ modules/reports/daily_activity.php [L,QSA]
+    RewriteRule ^receipts-refunds/?$ modules/reports/receipts_refunds.php [L,QSA]
+    RewriteRule ^practice-summary/?$ modules/reports/practice_summary.php [L,QSA]
+    RewriteRule ^dart-report/?$ modules/reports/dart_report.php [L,QSA]
+    RewriteRule ^tasks-report/?$ modules/reports/tasks_report.php [L,QSA]
+    RewriteRule ^receivables/?$ modules/reports/receivables.php [L,QSA]
+    RewriteRule ^payables/?$ modules/reports/payables.php [L,QSA]
+    RewriteRule ^ledger/?$ modules/reports/ledger.php [L,QSA]
+    RewriteRule ^expenses-payments/?$ modules/reports/expenses_payments.php [L,QSA]
+    RewriteRule ^inventory-purchase-report/?$ modules/reports/inventory_purchase.php [L,QSA]
+    RewriteRule ^inventory-consumption-report/?$ modules/reports/inventory_consumption.php [L,QSA]
+    RewriteRule ^item-purchase-consumption-report/?$ modules/reports/item_purchase_consumption.php [L,QSA]
+    RewriteRule ^purchase-consumption-summary-report/?$ modules/reports/purchase_consumption_summary.php [L,QSA]
+    RewriteRule ^purchase-consumption-detail-report/?$ modules/reports/purchase_consumption_detail.php [L,QSA]
+    RewriteRule ^inventory-stock-report/?$ modules/reports/inventory_stock.php [L,QSA]
 
 </IfModule>

@@ -49,7 +49,6 @@ if ($action === 'create_category') {
 if ($action === 'update_category') {
     $id = intval($_POST['category_id'] ?? 0);
     $name = clean_input($conn, $_POST['name'] ?? '');
-    $color_code = clean_input($conn, $_POST['color_code'] ?? '#09094e');
     $notes = clean_input($conn, $_POST['notes'] ?? '');
     $is_active = isset($_POST['is_active']) ? 1 : 0;
 
@@ -67,7 +66,6 @@ if ($action === 'update_category') {
 
     $updateQuery = "UPDATE treatment_categories SET 
         name = '$name', 
-        color_code = '$color_code', 
         notes = '$notes', 
         is_active = $is_active, 
         updated_by = $currentUserId, 

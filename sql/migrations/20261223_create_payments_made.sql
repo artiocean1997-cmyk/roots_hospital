@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS `payments_made` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `payment_date` date NOT NULL,
+  `center_name` varchar(150) DEFAULT NULL,
+  `made_to` enum('vendor','staff','expense') NOT NULL,
+  `vendor_id` int(11) DEFAULT NULL,
+  `doctor_id` int(11) DEFAULT NULL,
+  `expense_account_id` int(11) DEFAULT NULL,
+  `payment_mode` varchar(30) NOT NULL DEFAULT 'Cash',
+  `payment_account_id` int(11) DEFAULT NULL,
+  `payment_account` varchar(255) DEFAULT NULL,
+  `reference_no` varchar(255) DEFAULT NULL,
+  `amount` decimal(10,2) NOT NULL,
+  `notes` text DEFAULT NULL,
+  `attachments` text DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `payment_date` (`payment_date`),
+  KEY `made_to` (`made_to`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

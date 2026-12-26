@@ -26,12 +26,14 @@ $daReportUrl = BASE_URL . '/daily-activity?' . http_build_query(['date' => $repo
     <div class="d-flex align-items-center justify-content-between mb-3">
         <h4 class="mb-0 fw-semibold text-primary">Daily Activity Details</h4>
         <div class="d-flex gap-2 no-print">
+            <?php if (can_export_report('summary')): ?>
             <a href="#" id="daExcelBtn" class="export-icon-btn export-excel" title="Export Excel">
                 <i class="fa-solid fa-file-excel"></i>
             </a>
-            <a href="javascript:void(0);" onclick="window.print();" class="export-icon-btn export-print" title="Print">
+            <a href="javascript:void(0);" onclick="printTableAsPDF('.da-printable-area', 'Daily_Activity.pdf', 'Daily Activity Details')" class="export-icon-btn export-print" title="Print">
                 <i class="fa-solid fa-print"></i>
             </a>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -86,7 +88,7 @@ $daReportUrl = BASE_URL . '/daily-activity?' . http_build_query(['date' => $repo
         </li>
     </ul>
 
-    <div class="printable-area">
+    <div class="printable-area da-printable-area">
     <div class="print-only-title d-none">
         <div class="da-print-header">
             <div>
@@ -217,7 +219,7 @@ $daReportUrl = BASE_URL . '/daily-activity?' . http_build_query(['date' => $repo
             btn.addEventListener('click', () => setTab(btn.dataset.tab));
         });
 
-        excelBtn.addEventListener('click', function(e) {
+        if (excelBtn) excelBtn.addEventListener('click', function(e) {
             e.preventDefault();
             const params = new URLSearchParams(Object.assign({}, baseParams, { tab: tabInput.value, export: 'excel' }));
             window.location.href = exportUrl + '?' + params.toString();

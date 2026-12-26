@@ -56,7 +56,7 @@ $clinic = mysqli_fetch_assoc($clinicRes);
         }
         @media print {
             body { background: #ffffff; }
-            .rx-page { margin: 0; box-shadow: none; border-top: 4px solid #1062fe; padding: 2rem; }
+            .rx-page { margin: 0; box-shadow: none; border-top: 4px solid #1062fe; padding: 2rem; min-height: 0; display: block; }
             .no-print { display: none !important; }
         }
     </style>
@@ -64,7 +64,7 @@ $clinic = mysqli_fetch_assoc($clinicRes);
 <body>
 
     <div class="text-center my-3 no-print">
-        <button onclick="window.print()" class="btn btn-primary px-4 py-2 fw-semibold">
+        <button onclick="LetterheadPdf.print('.rx-page', { mode: 'document', printCss: true })" class="btn btn-primary px-4 py-2 fw-semibold">
             <i class="fa-solid fa-print me-2"></i> Print Prescription
         </button>
         <a href="<?php echo BASE_URL; ?>/prescriptions" class="btn btn-outline-secondary px-3 py-2 ms-2">Back to Prescriptions</a>
@@ -74,7 +74,7 @@ $clinic = mysqli_fetch_assoc($clinicRes);
         <div>
             <!-- Letterhead Header -->
             <div class="d-flex justify-content-between align-items-center border-bottom pb-4 mb-3">
-                <div>
+                <div class="lh-hide-with-letterhead">
                     <h3 class="fw-bold text-primary mb-1"><?php echo htmlspecialchars($clinic['clinic_name'] ?? 'Root Dental Hospital'); ?></h3>
                     <div class="text-muted small fw-semibold"><?php echo htmlspecialchars($clinic['tagline'] ?? 'Advanced Dental Care & Aesthetics'); ?></div>
                     <div class="small text-secondary mt-1">
@@ -83,7 +83,7 @@ $clinic = mysqli_fetch_assoc($clinicRes);
                         <i class="fa-solid fa-envelope me-1"></i> <?php echo htmlspecialchars($clinic['email'] ?? 'Rootsdentalrajkot@gmail.com'); ?>
                     </div>
                 </div>
-                <div class="text-end">
+                <div class="text-end ms-auto">
                     <h5 class="fw-bold text-dark mb-0"><?php echo htmlspecialchars(trim($rx['doctor_name'] ?? '') !== '' ? $rx['doctor_name'] : 'Doctor'); ?></h5>
                     <div class="text-muted small"><?php echo htmlspecialchars($rx['qualification'] ?? 'BDS, MDS'); ?></div>
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle"><?php echo htmlspecialchars($rx['speciality'] ?? 'Consultant Dentist & Implantologist'); ?></span>
@@ -158,5 +158,6 @@ $clinic = mysqli_fetch_assoc($clinicRes);
         </div>
     </div>
 
+    <?php require __DIR__ . '/../../includes/letterhead_config.php'; ?>
 </body>
 </html>

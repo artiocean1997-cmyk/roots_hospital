@@ -8,7 +8,7 @@ $pageTitle = "Vendor List";
 // Filters
 $statusFilter = isset($_GET['status']) ? clean_input($conn, $_GET['status']) : 'Active';
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
-$perPage = 10;
+$perPage = list_per_page(10);
 $offset = ($page - 1) * $perPage;
 
 $whereSql = "WHERE 1=1";
@@ -65,7 +65,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.vendor-table-box', 'Vendor_List.pdf', 'Vendor List')" class="export-icon-btn export-pdf" title="Download PDF">
                 <i class="fa-solid fa-file-pdf"></i>
             </a>
-            <a href="javascript:void(0);" onclick="window.print();" class="export-icon-btn export-print" title="Print">
+            <a href="javascript:void(0);" onclick="printTableAsPDF('.vendor-table-box', 'Vendor_List.pdf', 'Vendor List')" class="export-icon-btn export-print" title="Print">
                 <i class="fa-solid fa-print"></i>
             </a>
         </div>
@@ -105,8 +105,8 @@ require_once __DIR__ . '/../../../../includes/header.php';
                             </td>
                             <td><span class="text-secondary"><?php echo htmlspecialchars($item['primary_contact_title'] ?? ''); ?></span></td>
                             <td><span class="text-secondary"><?php echo htmlspecialchars($item['primary_contact_name'] ?? ''); ?></span></td>
-                            <td><span class="text-secondary"><?php echo !empty($item['primary_mobile']) ? htmlspecialchars($item['primary_country_code'] . ' ' . $item['primary_mobile']) : ''; ?></span></td>
-                            <td><span class="text-secondary"><?php echo htmlspecialchars($item['email_personal'] ?? ''); ?></span></td>
+                            <td><span class="text-secondary text-nowrap"><?php echo !empty($item['primary_mobile']) ? htmlspecialchars($item['primary_country_code'] . ' ' . $item['primary_mobile']) : ''; ?></span></td>
+                            <td><span class="text-secondary text-nowrap"><?php echo htmlspecialchars($item['email_personal'] ?? ''); ?></span></td>
                             <td>
                                 <label class="ios-switch">
                                     <input type="checkbox" <?php echo !empty($item['is_active']) ? 'checked' : ''; ?> onchange="toggleRecordStatus('inventory_vendors', <?php echo $item['id']; ?>, this)">

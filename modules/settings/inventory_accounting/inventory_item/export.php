@@ -44,6 +44,7 @@ if ($type === 'excel') {
     echo "<th>TAX RATE</th>";
     echo "<th>UNIT OF MEASURE CODE</th>";
     echo "<th>UNIT OF MEASURE DESCRIPTION</th>";
+    echo "<th>STOCK COUNT</th>";
     echo "<th>NOTES</th>";
     echo "<th>ACTIVE</th>";
     echo "</tr>";
@@ -62,12 +63,13 @@ if ($type === 'excel') {
             echo "<td>" . number_format($row['tax_rate'] ?? 0, 2) . "</td>";
             echo "<td>" . htmlspecialchars($row['uom_code'] ?? '') . "</td>";
             echo "<td>" . htmlspecialchars($row['uom_description'] ?? '') . "</td>";
+            echo "<td>" . intval($row['stock_count'] ?? 0) . "</td>";
             echo "<td>" . htmlspecialchars($row['notes'] ?? '') . "</td>";
             echo "<td>" . $activeText . "</td>";
             echo "</tr>";
         }
     } else {
-        echo "<tr><td colspan='10' style='text-align:center;'>No inventory items found.</td></tr>";
+        echo "<tr><td colspan='11' style='text-align:center;'>No inventory items found.</td></tr>";
     }
 
     echo "</tbody>";

@@ -17,27 +17,7 @@ $daLimit = 10;
 
     <!-- Section 2: Things that need your attention -->
     <div class="section-card">
-        <div class="section-title">Things that need your attention</div>
-        
-        <div class="section-subtabs mt-2">
-            <span class="section-subtab active">Inventory</span>
-            <span class="section-subtab">Lab Order</span>
-            <span class="section-subtab">Tasks</span>
-            <span class="section-subtab">Payment Due</span>
-        </div>
-
-        <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="status-label">Status:</span>
-            <select class="select-sm-custom select-status-width">
-                <option>Active</option>
-                <option>All</option>
-            </select>
-        </div>
-
-        <!-- Empty state placeholder exactly like screenshot -->
-        <div class="empty-state-box">
-            Looks like there's nothing to show here
-        </div>
+        <?php require __DIR__ . '/modules/reports/dashboard_attention.php'; ?>
     </div>
 
 </div>

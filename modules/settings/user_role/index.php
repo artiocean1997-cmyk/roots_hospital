@@ -35,7 +35,11 @@ $permissionModules = [
     'patient' => 'Patient',
     'appointment' => 'Appointment',
     'admin' => 'Admin (All)',
-    'admin_dashboard' => 'Admin Dashboard',
+    'admin_team' => 'Team (Doctor Unavailability)',
+    'admin_accounting' => 'Accounting (Settlements, Payment Receive, Payment Made)',
+    'admin_inventory' => 'Inventory (Purchase, Consume)',
+    'admin_lab' => 'Lab (Lab Bill, Give & Receive Lab work)',
+    'admin_tasks' => 'Tasks (Recurring Task)',
     'settings' => 'Settings (All)',
     'settings_practice' => 'Practice (Clinic, Doctor, Staff, Holiday, Operatory, Series, Project)',
     'settings_payment' => 'Payment Mode (Bank Account, Cash, Wallet)',
@@ -43,9 +47,24 @@ $permissionModules = [
     'settings_emr' => 'Electronic Medical Records (Notes, Drugs, Instructions, etc.)',
     'settings_profile' => 'Patient Profile (Conditions, Medications, Group, Source)',
     'settings_inventory' => 'Inventory & Accounting (Vendor, Category, Item, Accounts)',
+    'reports' => 'Reports (All)',
+    'report_summary' => 'Summary (Receipts & Refunds, Daily Activity, D.A.R.T., Practice Summary)',
+    'report_patients' => 'Patients (Patient Summary, Referral Summary, Patients in a Period, Never Visited)',
+    'report_appointments' => 'Appointments (By Scheduled Dates, By Booked-on Dates)',
+    'report_treatments' => 'Treatments (Treatments Done, Treatment Plans, Patients for a Treatment, Prescription List)',
+    'report_accounting' => 'Accounting (Receivables, Payables, Ledger, Expenses & Payments)',
+    'report_inventory' => 'Inventory (Purchase, Consumption, Summary, Detail)',
+    'report_lab' => 'Lab (Lab Tasks, Lab Bill, Lab Vendor Repeat Summary)',
+    'report_tasks' => 'Tasks (Calendar Tasks, Recurring Tasks, Tasks Report)',
 ];
 $permissionGroups = [
-    'admin' => ['admin_dashboard'],
+    'admin' => [
+        'admin_team',
+        'admin_accounting',
+        'admin_inventory',
+        'admin_lab',
+        'admin_tasks',
+    ],
     'settings' => [
         'settings_practice',
         'settings_payment',
@@ -54,7 +73,20 @@ $permissionGroups = [
         'settings_profile',
         'settings_inventory',
     ],
+    'reports' => [
+        'report_summary',
+        'report_patients',
+        'report_appointments',
+        'report_treatments',
+        'report_accounting',
+        'report_inventory',
+        'report_lab',
+        'report_tasks',
+    ],
 ];
+$accessOnlyModules = ['report_tasks'];
+$entryViewOnlyModules = array_merge(['admin'], $permissionGroups['admin']);
+$viewReportOnlyModules = array_diff(array_merge(['reports'], $permissionGroups['reports']), $accessOnlyModules);
 $permissionChildToParent = [];
 foreach ($permissionGroups as $parentSlug => $childSlugs) {
     foreach ($childSlugs as $childSlug) {
@@ -189,13 +221,21 @@ require_once __DIR__ . '/../../../includes/header.php';
                                     $parentSlug = $permissionChildToParent[$slug] ?? '';
                                     $rowClass = $isParentGroup ? 'table-light' : ($parentSlug !== '' ? 'perm-child-row' : '');
                                     $cellClass = $isParentGroup ? 'module-name-cell fw-bold' : ($parentSlug !== '' ? 'module-name-cell ps-4 text-muted' : 'module-name-cell');
+                                    $isViewReportOnly = in_array($slug, $viewReportOnlyModules, true);
+                                    $isAccessOnly = in_array($slug, $accessOnlyModules, true);
+                                    $isEntryViewOnly = in_array($slug, $entryViewOnlyModules, true);
                                 ?>
                                     <tr class="<?php echo $rowClass; ?>" data-perm-slug="<?php echo $slug; ?>" <?php echo $parentSlug !== '' ? 'data-perm-parent="' . $parentSlug . '"' : ''; ?>>
                                         <td class="<?php echo $cellClass; ?>"><?php echo ($parentSlug !== '' ? '↳ ' : '') . htmlspecialchars($label); ?></td>
                                         <td>
-                                            <select name="perm[<?php echo $slug; ?>][entry]" id="perm_<?php echo $slug; ?>_entry" class="access-select-custom">
-                                                <?php foreach ($entryLevels as $level): ?><option value="<?php echo $level; ?>" <?php echo $level === 'Access' ? 'selected' : ''; ?>><?php echo $level; ?></option><?php endforeach; ?>
-                                            </select>
+                                            <?php if ($isViewReportOnly): ?>
+                                                <input type="hidden" name="perm[<?php echo $slug; ?>][entry]" value="No Access">
+                                                <span class="text-muted">—</span>
+                                            <?php else: ?>
+                                                <select name="perm[<?php echo $slug; ?>][entry]" id="perm_<?php echo $slug; ?>_entry" class="access-select-custom">
+                                                    <?php foreach ($entryLevels as $level): ?><option value="<?php echo $level; ?>" <?php echo $level === 'Access' ? 'selected' : ''; ?>><?php echo $level; ?></option><?php endforeach; ?>
+                                                </select>
+                                            <?php endif; ?>
                                         </td>
                                         <td>
                                             <select name="perm[<?php echo $slug; ?>][view]" id="perm_<?php echo $slug; ?>_view" class="access-select-custom">
@@ -203,10 +243,18 @@ require_once __DIR__ . '/../../../includes/header.php';
                                             </select>
                                         </td>
                                         <?php foreach (['edit', 'report'] as $field): ?>
+                                            <?php if (($isViewReportOnly && $field === 'edit') || $isEntryViewOnly): ?>
+                                                <td>
+                                                    <input type="hidden" name="perm[<?php echo $slug; ?>][<?php echo $field; ?>]" value="No Access">
+                                                    <span class="text-muted">—</span>
+                                                </td>
+                                                <?php continue; ?>
+                                            <?php endif; ?>
                                             <?php
-                                            $othersField = $field === 'edit';
-                                            $fieldLevels = $field === 'report' ? $entryLevels : $accessLevels;
-                                            $defaultLevel = $field === 'report' ? 'Access' : 'Same Day';
+                                            $simpleField = $field === 'report' || $isAccessOnly;
+                                            $othersField = $field === 'edit' && !$isAccessOnly;
+                                            $fieldLevels = $simpleField ? $entryLevels : $accessLevels;
+                                            $defaultLevel = $simpleField ? 'Access' : 'Same Day';
                                             ?>
                                             <td>
                                                 <div class="access-field-combo">
@@ -258,7 +306,7 @@ require_once __DIR__ . '/../../../includes/header.php';
             }
             const el = document.getElementById(`perm_${childSlug}_${field}`) || document.getElementById(`days_${childSlug}_${field}`);
             if (el) {
-                el.value = value;
+                if (el.tagName === 'SELECT') setSelectLevel(el, value); else el.value = value;
                 if (el.tagName === 'SELECT' && (field === 'edit' || field === 'report')) {
                     toggleUserPermissionDays(el, `wrap_days_${childSlug}_${field}`);
                 }
@@ -390,7 +438,7 @@ require_once __DIR__ . '/../../../includes/header.php';
             const setLevel = (field, valueKey, daysKey) => {
                 const select = document.getElementById(`perm_${slug}_${field}`);
                 if (!select || !rule[valueKey]) return;
-                select.value = rule[valueKey];
+                setSelectLevel(select, rule[valueKey]);
                 if (daysKey) {
                     const daysInput = document.getElementById(`days_${slug}_${field}`);
                     if (daysInput && rule[daysKey]) daysInput.value = rule[daysKey];
@@ -406,6 +454,12 @@ require_once __DIR__ . '/../../../includes/header.php';
         });
     }
 
+    // Access / No Access selects map any day-based level (Same Day, Any Day...) to Access.
+    function setSelectLevel(select, level) {
+        const hasOption = Array.from(select.options).some(o => o.value === level);
+        select.value = hasOption ? level : (level === 'No Access' ? 'No Access' : 'Access');
+    }
+
     function toggleUserPermissionDays(select, wrapId) {
         const wrap = document.getElementById(wrapId);
         if (wrap) wrap.classList.toggle('d-none', select.value !== 'Same Day +');
@@ -418,7 +472,7 @@ require_once __DIR__ . '/../../../includes/header.php';
             if (select.id.endsWith('_entry') || select.id.endsWith('_view') || select.id.endsWith('_report')) {
                 select.value = preset === 'all_no_access' ? 'No Access' : 'Access';
             } else {
-                select.value = value;
+                setSelectLevel(select, value);
             }
             select.dispatchEvent(new Event('change', { bubbles: true }));
         });

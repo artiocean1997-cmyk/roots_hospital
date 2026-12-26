@@ -16,6 +16,8 @@ $billingName = $clinic['billing_name'] ?? 'Roots dental clinic';
 $tagline = $clinic['tagline'] ?? '';
 $ownerName = $clinic['owner_name'] ?? 'Dr. Ankit I sirodaria';
 $website = $clinic['website'] ?? 'https://in.bestosys.com/';
+$letterhead = $clinic['letterhead'] ?? '';
+$letterheadExists = !empty($letterhead) && file_exists(__DIR__ . '/../../../../uploads/clinic/' . $letterhead);
 
 $centerName = $clinic['center_name'] ?? 'Roots dental clinic';
 $centerShortName = $clinic['center_short_name'] ?? 'Roots';
@@ -100,6 +102,37 @@ $statesList = [
                     <div class="clinic-field-group mb-0">
                         <label class="clinic-field-label-floating">Website</label>
                         <input type="text" name="website" class="clinic-field-input" value="<?php echo htmlspecialchars($website); ?>" placeholder="https://example.com">
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 2: LETTERHEAD (PDF only) -->
+            <div class="clinic-settings-section-row">
+                <div class="clinic-settings-label-col">
+                    <h5 class="clinic-settings-section-title">Letterhead</h5>
+                    <p class="text-muted small mb-0">Upload clinic letterhead (PDF only, max 10 MB)</p>
+                </div>
+                <div class="clinic-settings-content-col">
+                    <input type="file" name="letterhead" id="input_letterhead" class="d-none" accept="application/pdf,.pdf" onchange="onLetterheadSelected(this)">
+                    <input type="hidden" name="remove_letterhead" id="remove_letterhead" value="">
+                    <div class="d-flex align-items-center flex-wrap gap-3 p-3 border rounded" style="border-style: dashed !important;">
+                        <i class="fa-solid fa-file-pdf text-danger" style="font-size: 32px;"></i>
+                        <div class="flex-grow-1" id="letterhead_info">
+                            <?php if ($letterheadExists): ?>
+                                <a href="<?php echo BASE_URL . '/uploads/clinic/' . htmlspecialchars($letterhead); ?>" target="_blank" class="fw-semibold text-decoration-none"><?php echo htmlspecialchars($letterhead); ?></a>
+                                <div class="text-muted small">Current letterhead</div>
+                            <?php else: ?>
+                                <span class="fw-semibold text-muted">No letterhead uploaded</span>
+                            <?php endif; ?>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="document.getElementById('input_letterhead').click()">
+                            <i class="fa-solid fa-upload me-1"></i><?php echo $letterheadExists ? 'Replace PDF' : 'Upload PDF'; ?>
+                        </button>
+                        <?php if ($letterheadExists): ?>
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="btn_remove_letterhead" onclick="removeLetterhead()">
+                                <i class="fa-solid fa-trash me-1"></i>Remove
+                            </button>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -251,6 +284,36 @@ function previewLogo(input, previewWrapId) {
     }
 }
 
+function onLetterheadSelected(input) {
+    const info = document.getElementById('letterhead_info');
+    if (!input.files || !input.files[0]) return;
+    const file = input.files[0];
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+        alert('Only PDF files are allowed for letterhead.');
+        input.value = '';
+        return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+        alert('Letterhead PDF must be 10 MB or smaller.');
+        input.value = '';
+        return;
+    }
+    document.getElementById('remove_letterhead').value = '';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'fw-semibold';
+    nameEl.textContent = file.name;
+    info.innerHTML = '';
+    info.appendChild(nameEl);
+    info.insertAdjacentHTML('beforeend', '<div class="text-muted small">Selected - click SAVE to upload</div>');
+}
+
+function removeLetterhead() {
+    document.getElementById('input_letterhead').value = '';
+    document.getElementById('remove_letterhead').value = '1';
+    document.getElementById('letterhead_info').innerHTML = '<span class="fw-semibold text-muted">Letterhead will be removed on SAVE</span>';
+}
+
 document.getElementById('clinicSettingsForm').addEventListener('submit', function(e) {
     e.preventDefault();
     const saveBtns = this.querySelectorAll('.btn-form-save');
@@ -290,8 +353,10 @@ document.getElementById('clinicSettingsForm').addEventListener('submit', functio
         }
     })
     .catch(err => {
-        btn.innerHTML = origText;
-        btn.disabled = false;
+        saveBtns.forEach((b, idx) => {
+            b.innerText = origTexts[idx];
+            b.disabled = false;
+        });
         alert('Server communication error.');
         console.error(err);
     });

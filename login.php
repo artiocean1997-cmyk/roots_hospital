@@ -46,13 +46,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
+                log_activity('login', 'Auth', 'Logged in');
                 header("Location: " . BASE_URL . "/dashboard");
                 exit();
             } else {
                 $error = "Invalid password. Please check your credentials.";
+                log_activity('login', 'Auth', 'Failed login: wrong password', [
+                    'status' => 'failed', 'user_id' => $user['id'], 'user_name' => $user['name'], 'user_role' => $user['role'],
+                ]);
             }
         } else {
             $error = "User not found with this email.";
+            log_activity('login', 'Auth', "Failed login: unknown user '" . ($_POST['email'] ?? '') . "'", ['status' => 'failed']);
         }
     } else {
         $error = "Please enter both email and password.";

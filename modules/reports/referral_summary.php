@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../config/db.php';
-check_auth();
+check_report_access('patients');
 
 $pageTitle = 'Referral Summary';
 

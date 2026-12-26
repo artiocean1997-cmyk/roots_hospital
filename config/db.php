@@ -87,3 +87,5 @@ define('IS_LOCAL', $isLocal);
 define('IS_LIVE', !$isLocal);
 
 require_once __DIR__ . '/helper.php';
+
+activity_log_boot();

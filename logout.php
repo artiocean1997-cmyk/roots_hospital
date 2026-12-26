@@ -1,6 +1,9 @@
 <?php
 // C:\xampp\htdocs\roots_hospital\logout.php
 require_once __DIR__ . '/config/db.php';
+if (!empty($_SESSION['user_id'])) {
+    log_activity('logout', 'Auth', 'Logged out');
+}
 $_SESSION = array();
 if (ini_get("session.use_cookies")) {
     $params = session_get_cookie_params();

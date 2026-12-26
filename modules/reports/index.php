@@ -27,11 +27,12 @@ $treatmentPopRes = mysqli_query($conn, "SELECT treatment_name, COUNT(*) as cnt, 
         <h4 class="fw-bold mb-1 text-dark">Practice Analytics & Revenue Reports</h4>
         <p class="text-muted small mb-0">Financial metrics, treatment distributions and collection statistics.</p>
     </div>
-    <button onclick="window.print()" class="btn btn-outline-dark no-print">
+    <button onclick="LetterheadPdf.print('#reportsSummaryPrint', { mode: 'document', title: 'Practice Analytics & Revenue Reports' })" class="btn btn-outline-dark no-print">
         <i class="fa-solid fa-print me-1"></i> Print Summary
     </button>
 </div>
 
+<div id="reportsSummaryPrint">
 <!-- Stat Cards -->
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-3">
@@ -124,6 +125,7 @@ $treatmentPopRes = mysqli_query($conn, "SELECT treatment_name, COUNT(*) as cnt, 
             </div>
         </div>
     </div>
+</div>
 </div>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

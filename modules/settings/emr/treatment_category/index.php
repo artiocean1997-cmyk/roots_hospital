@@ -9,7 +9,7 @@ $pageTitle = "Treatment Category List";
 $statusFilter = isset($_GET['status']) ? clean_input($conn, $_GET['status']) : 'Active';
 $search = isset($_GET['search']) ? clean_input($conn, $_GET['search']) : '';
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
-$perPage = 10;
+$perPage = list_per_page(10);
 $offset = ($page - 1) * $perPage;
 
 $whereSql = "WHERE 1=1";
@@ -74,7 +74,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.treatment-category-table-box', 'Treatment_Category_List.pdf', 'Treatment Category List')" class="export-icon-btn export-pdf" title="Download PDF">
                 <i class="fa-solid fa-file-pdf"></i>
             </a>
-            <a href="javascript:void(0);" onclick="window.print();" class="export-icon-btn export-print" title="Print">
+            <a href="javascript:void(0);" onclick="printTableAsPDF('.treatment-category-table-box', 'Treatment_Category_List.pdf', 'Treatment Category List')" class="export-icon-btn export-print" title="Print">
                 <i class="fa-solid fa-print"></i>
             </a>
         </div>
@@ -102,10 +102,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
                     <?php foreach ($categories as $cat): ?>
                         <tr>
                             <td>
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="category-color-dot" style="background-color: <?php echo htmlspecialchars($cat['color_code'] ?: '#09094e'); ?>;"></span>
-                                    <span class="fw-semibold text-dark"><?php echo htmlspecialchars($cat['name']); ?></span>
-                                </div>
+                                <span class="fw-semibold text-dark"><?php echo htmlspecialchars($cat['name']); ?></span>
                             </td>
                             <td>
                                 <label class="ios-switch">
@@ -173,15 +170,6 @@ require_once __DIR__ . '/../../../../includes/header.php';
                         <input type="text" name="name" id="cat_name" class="outline-input" required placeholder="Treatment Category">
                     </div>
 
-                    <!-- Row 2: Treatment Category Color matching screenshot -->
-                    <div class="d-flex align-items-center gap-3 mt-4">
-                        <span class="text-secondary fw-semibold category-color-label">Treatment Category Color</span>
-                        <div class="d-flex align-items-center gap-2">
-                            <input type="color" name="color_code" id="cat_color_code" class="category-color-picker" value="#09094e" onchange="updateColorHex(this.value)">
-                            <span id="cat_color_hex" class="category-color-hex">#09094e</span>
-                        </div>
-                    </div>
-
                     <!-- Row 3: Notes Field -->
                     <div class="mt-4">
                         <div class="outline-field-wrap mb-0">
@@ -209,17 +197,11 @@ require_once __DIR__ . '/../../../../includes/header.php';
 </div>
 
 <script>
-function updateColorHex(color) {
-    document.getElementById('cat_color_hex').innerText = color.toUpperCase();
-}
-
 function openCategoryModal() {
     document.getElementById('categoryModalTitle').innerText = 'Add Treatment Category';
     document.getElementById('cat_form_action').value = 'create_category';
     document.getElementById('cat_category_id').value = '';
     document.getElementById('cat_name').value = '';
-    document.getElementById('cat_color_code').value = '#09094e';
-    document.getElementById('cat_color_hex').innerText = '#09094E';
     document.getElementById('cat_notes').value = '';
     document.getElementById('cat_is_active').checked = true;
     document.getElementById('categoryModal').classList.remove('d-none');
@@ -234,11 +216,6 @@ function editCategory(cat) {
     document.getElementById('cat_form_action').value = 'update_category';
     document.getElementById('cat_category_id').value = cat.id;
     document.getElementById('cat_name').value = cat.name;
-    
-    const color = cat.color_code || '#09094E';
-    document.getElementById('cat_color_code').value = color;
-    document.getElementById('cat_color_hex').innerText = color.toUpperCase();
-
     document.getElementById('cat_notes').value = cat.notes || '';
     document.getElementById('cat_is_active').checked = (cat.is_active == 1);
     document.getElementById('categoryModal').classList.remove('d-none');

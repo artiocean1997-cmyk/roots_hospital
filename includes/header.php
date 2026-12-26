@@ -14,9 +14,13 @@ $isTreatmentMasterPage = (preg_match('#/treatment(/|\?|$)#', $currentUri) || str
 $isEmrPage = (strpos($currentUri, '/clinical-notes') !== false || strpos($currentUri, '/surface') !== false || strpos($currentUri, '/pulp-sensitivity') !== false || strpos($currentUri, '/conclusion') !== false || strpos($currentUri, '/chief-complaint') !== false || strpos($currentUri, '/finding') !== false || strpos($currentUri, '/investigation') !== false || strpos($currentUri, '/diagnosis') !== false || strpos($currentUri, '/treatment-category') !== false || $isTreatmentMasterPage || strpos($currentUri, '/sitting-note-template') !== false || strpos($currentUri, '/drug-category') !== false || strpos($currentUri, '/drug-master') !== false || strpos($currentUri, '/instruction') !== false || strpos($currentUri, '/prescription-template') !== false || strpos($currentUri, '/task-master') !== false || strpos($currentUri, '/modules/settings/emr/') !== false);
 $isProfilePage = (strpos($currentUri, '/medical-conditions') !== false || strpos($currentUri, '/dental-conditions') !== false || strpos($currentUri, '/medications') !== false || strpos($currentUri, '/patient-groups') !== false || strpos($currentUri, '/patient-sources') !== false || strpos($currentUri, '/patient-source-types') !== false || strpos($currentUri, '/patient-referrals') !== false || strpos($currentUri, '/modules/settings/patient_profile/') !== false);
 $isInventoryPage = (strpos($currentUri, '/vendors') !== false || strpos($currentUri, '/inventory-categories') !== false || strpos($currentUri, '/inventory-items') !== false || strpos($currentUri, '/accounts') !== false || strpos($currentUri, '/modules/settings/inventory_accounting/') !== false);
+$isActivityLogPage = (preg_match('#/activity-log(/|\?|$)#', $currentUri) || strpos($currentUri, '/modules/admin/activity_log/') !== false);
 $isUserRolePage = strpos($currentUri, '/user-role') !== false;
-$isSettingsPage = (strpos($currentUri, '/modules/settings') !== false || $isPracticePage || $isPaymentPage || $isGrowthPage || $isEmrPage || $isProfilePage || $isInventoryPage || $isUserRolePage);
-$isPracticeOpen = ($isPracticePage || (!$isPaymentPage && !$isGrowthPage && !$isEmrPage && !$isProfilePage && !$isInventoryPage && !$isUserRolePage));
+$isSettingsMenuPage = ($isUserRolePage || $isActivityLogPage);
+$isSettingsPage = (strpos($currentUri, '/modules/settings') !== false || $isPracticePage || $isPaymentPage || $isGrowthPage || $isEmrPage || $isProfilePage || $isInventoryPage || $isSettingsMenuPage);
+$isAdminPage = !$isActivityLogPage && (preg_match('#/(doctor-unavailability|settlements|payment-receive|payment-made|inventory-purchase|inventory-consume|recurring-task)(/|\?|$)#', $currentUri) || strpos($currentUri, '/modules/admin/') !== false);
+$isReportPage = (strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/modules/reports/') !== false || strpos($currentUri, '/reports') !== false);
+$isPracticeOpen = ($isPracticePage || (!$isPaymentPage && !$isGrowthPage && !$isEmrPage && !$isProfilePage && !$isInventoryPage && !$isSettingsMenuPage));
 // Fetch Clinic Settings for Theme Colors & Branding
 $clinicThemeRes = mysqli_query($conn, "SELECT clinic_name, logo1, primary_color, secondary_color FROM clinic_settings LIMIT 1");
 $clinicTheme = ($clinicThemeRes && mysqli_num_rows($clinicThemeRes) > 0) ? mysqli_fetch_assoc($clinicThemeRes) : [];
@@ -54,27 +58,24 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
     </script>
 </head>
 
-<body class="<?php echo $isSettingsPage ? 'settings-menu-open' : ''; ?>" data-primary-color="<?php echo htmlspecialchars($themePrimaryColor); ?>" data-secondary-color="<?php echo htmlspecialchars($themeSecondaryColor); ?>">
+<body class="<?php echo ($isSettingsPage || $isAdminPage || $isReportPage) ? 'settings-menu-open' : ''; ?>" data-primary-color="<?php echo htmlspecialchars($themePrimaryColor); ?>" data-secondary-color="<?php echo htmlspecialchars($themeSecondaryColor); ?>">
 
     <!-- Left Slim Dark Navy Sidebar matching image -->
     <aside class="bestosys-sidebar">
         <div class="w-100 d-flex flex-column align-items-center">
-            <!-- Green status indicator dot at top-right with curved sidebar header -->
-            <div class="sidebar-top-indicator">
-                <span class="status-dot-green"></span>
-            </div>
+            <div class="sidebar-top-indicator"></div>
 
             <!-- Main Sidebar Icons & Labels -->
             <ul class="sidebar-nav-list">
                 <li>
-                    <a href="<?php echo BASE_URL; ?>/dashboard" class="sidebar-nav-item <?php echo ($currentPage == 'index' && strpos($currentUri, '/modules/') === false) ? 'active' : ''; ?>" title="Dashboard">
+                    <a href="<?php echo BASE_URL; ?>/dashboard" class="sidebar-nav-item <?php echo ($currentPage == 'index' && strpos(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/modules/') === false) ? 'active' : ''; ?>" title="Dashboard">
                         <i class="fa-solid fa-table-cells-large"></i>
                         <span>Dashboard</span>
                     </a>
                 </li>
                 <?php if (has_permission('appointment', 'entry') || has_permission('appointment', 'edit') || ($_SESSION['user_role'] ?? '') === 'admin'): ?>
                     <li>
-                        <a href="<?php echo BASE_URL; ?>/calendar" class="sidebar-nav-item <?php echo (strpos($currentUri, '/appointments') !== false || strpos($currentUri, '/calendar') !== false) ? 'active' : ''; ?>" title="Calendar">
+                        <a href="<?php echo BASE_URL; ?>/calendar" class="sidebar-nav-item <?php echo (!$isReportPage && (strpos($currentUri, '/appointments') !== false || strpos($currentUri, '/calendar') !== false)) ? 'active' : ''; ?>" title="Calendar">
                             <i class="fa-regular fa-calendar-days"></i>
                             <span>Calendar</span>
                         </a>
@@ -82,23 +83,23 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                 <?php endif; ?>
                 <?php if (($_SESSION['user_role'] ?? '') === 'admin' || has_permission('patient', 'view')): ?>
                     <li>
-                        <a href="<?php echo BASE_URL; ?>/patients" class="sidebar-nav-item <?php echo strpos($currentUri, '/patients') !== false ? 'active' : ''; ?>" title="Patients">
+                        <a href="<?php echo BASE_URL; ?>/patients" class="sidebar-nav-item <?php echo (!$isReportPage && strpos($currentUri, '/patients') !== false) ? 'active' : ''; ?>" title="Patients">
                             <i class="fa-solid fa-user"></i>
                             <span>Patients</span>
                         </a>
                     </li>
                 <?php endif; ?>
-                <?php if (($_SESSION['user_role'] ?? '') === 'admin' || has_permission('patient', 'report')): ?>
+                <?php if (($_SESSION['user_role'] ?? '') === 'admin' || has_any_report_access()): ?>
                     <li>
-                        <a href="javascript:void(0);" onclick="toggleReportsDrawer()" class="sidebar-nav-item <?php echo strpos($currentUri, '/reports') !== false ? 'active' : ''; ?>" title="Reports">
+                        <a href="javascript:void(0);" onclick="toggleReportsDrawer()" data-drawer="reportsDrawer" class="sidebar-nav-item <?php echo $isReportPage ? 'active' : ''; ?>" title="Reports">
                             <i class="fa-solid fa-table-cells"></i>
                             <span>Reports</span>
                         </a>
                     </li>
                 <?php endif; ?>
-                <?php if (($_SESSION['user_role'] ?? '') === 'admin' || has_permission('admin', 'view') || has_permission('admin_dashboard', 'view')): ?>
+                <?php if (($_SESSION['user_role'] ?? '') === 'admin' || has_any_admin_module_access()): ?>
                     <li>
-                        <a href="<?php echo BASE_URL; ?>/admin" class="sidebar-nav-item <?php echo ($isSettingsPage || strpos($currentUri, '/billing') !== false) ? 'active' : ''; ?>" title="Admin">
+                        <a href="javascript:void(0);" onclick="toggleAdminDrawer()" data-drawer="adminDrawer" class="sidebar-nav-item <?php echo (strpos($currentUri, '/billing') !== false || $isAdminPage) ? 'active' : ''; ?>" title="Admin">
                             <i class="fa-solid fa-id-card-clip"></i>
                             <span>Admin</span>
                         </a>
@@ -134,7 +135,7 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
             ?>
             <?php if ($hasAnySettingsAccess): ?>
                 <li>
-                    <a href="javascript:void(0);" onclick="toggleSettingsDrawer()" class="sidebar-bottom-item" title="Settings">
+                    <a href="javascript:void(0);" onclick="toggleSettingsDrawer()" data-drawer="settingsDrawer" class="sidebar-bottom-item <?php echo $isSettingsPage ? 'active' : ''; ?>" title="Settings">
                         <i class="fa-solid fa-gear"></i>
                     </a>
                 </li>
@@ -277,8 +278,8 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
                     <a href="<?php echo BASE_URL; ?>/dental-conditions" class="settings-submenu-item <?php echo strpos($currentUri, '/dental-conditions') !== false ? 'active' : ''; ?>">Dental Conditions</a>
                     <a href="<?php echo BASE_URL; ?>/medications" class="settings-submenu-item <?php echo strpos($currentUri, '/medications') !== false ? 'active' : ''; ?>">Medications</a>
                     <a href="<?php echo BASE_URL; ?>/patient-groups" class="settings-submenu-item <?php echo strpos($currentUri, '/patient-groups') !== false ? 'active' : ''; ?>">Group</a>
-                    <a href="<?php echo BASE_URL; ?>/patient-sources" class="settings-submenu-item <?php echo strpos($currentUri, '/patient-sources') !== false ? 'active' : ''; ?>">Source</a>
-                    <a href="<?php echo BASE_URL; ?>/patient-source-types" class="settings-submenu-item <?php echo strpos($currentUri, '/patient-source-types') !== false ? 'active' : ''; ?>">Source Type</a>
+                    <a href="<?php echo BASE_URL; ?>/patient-sources" class="settings-submenu-item d-none <?php echo strpos($currentUri, '/patient-sources') !== false ? 'active' : ''; ?>">Source</a>
+                    <a href="<?php echo BASE_URL; ?>/patient-source-types" class="settings-submenu-item d-none <?php echo strpos($currentUri, '/patient-source-types') !== false ? 'active' : ''; ?>">Source Type</a>
                     <a href="<?php echo BASE_URL; ?>/patient-referrals" class="settings-submenu-item <?php echo strpos($currentUri, '/patient-referrals') !== false ? 'active' : ''; ?>">Referral</a>
                 </div>
             <?php endif; ?>
@@ -299,78 +300,219 @@ $clinicLogo = !empty($clinicTheme['logo1']) ? $clinicTheme['logo1'] : '';
 
             <?php if ($isAdminUser): ?>
                 <!-- 9. Settings -->
-                <div class="settings-menu-header-item <?php echo $isUserRolePage ? 'active' : ''; ?>" onclick="toggleSubmenu('userRoleSubmenu', this)">
+                <div class="settings-menu-header-item <?php echo $isSettingsMenuPage ? 'active' : ''; ?>" onclick="toggleSubmenu('userRoleSubmenu', this)">
                     <span>Settings</span>
                     <i class="fa-solid fa-chevron-down"></i>
                 </div>
-                <div id="userRoleSubmenu" class="settings-submenu-list <?php echo $isUserRolePage ? '' : 'd-none'; ?>">
+                <div id="userRoleSubmenu" class="settings-submenu-list <?php echo $isSettingsMenuPage ? '' : 'd-none'; ?>">
                     <a href="<?php echo BASE_URL; ?>/user-role" class="settings-submenu-item <?php echo $isUserRolePage ? 'active' : ''; ?>">User Role</a>
+                    <a href="<?php echo BASE_URL; ?>/activity-log" class="settings-submenu-item <?php echo $isActivityLogPage ? 'active' : ''; ?>">Activity Log</a>
                 </div>
             <?php endif; ?>
         </div>
     </div>
 
     <!-- Reports Secondary Column / Drawer Panel -->
-    <div id="reportsDrawer" class="settings-drawer-panel collapsed">
+    <div id="reportsDrawer" class="settings-drawer-panel <?php echo $isReportPage ? '' : 'collapsed'; ?>">
         <div class="settings-drawer-header">
             <h6 class="settings-drawer-title"><i class="fa-solid fa-table-cells me-2"></i> Reports</h6>
             <button type="button" class="settings-drawer-close" onclick="toggleReportsDrawer()"><i class="fa-solid fa-xmark"></i></button>
         </div>
 
         <div class="settings-menu-group">
+            <?php if ($isAdminUser || has_report_access('summary')): ?>
             <!-- 1. Summary -->
-            <div class="settings-menu-header-item active" onclick="toggleSubmenu('reportSummarySubmenu', this)">
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('reportSummarySubmenu', this)">
                 <span>Summary</span>
                 <i class="fa-solid fa-chevron-down"></i>
             </div>
-            <div id="reportSummarySubmenu" class="settings-submenu-list">
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Receipts &amp; Refunds</a>
+            <div id="reportSummarySubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/receipts-refunds" class="settings-submenu-item <?php echo (strpos($currentUri, 'receipts_refunds.php') !== false || strpos($currentUri, 'receipts-refunds') !== false) ? 'active' : ''; ?>">Receipts &amp; Refunds</a>
                 <a href="<?php echo BASE_URL; ?>/daily-activity" class="settings-submenu-item <?php echo (strpos($currentUri, 'daily_activity.php') !== false || strpos($currentUri, 'daily-activity') !== false) ? 'active' : ''; ?>">Daily Activity Details</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">D.A.R.T. Report</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Dr Occupancy</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Practice Summary</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Prospect List</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Opportunities List</a>
+                <a href="<?php echo BASE_URL; ?>/dart-report" class="settings-submenu-item <?php echo (strpos($currentUri, 'dart_report.php') !== false || strpos($currentUri, 'dart-report') !== false) ? 'active' : ''; ?>">D.A.R.T. Report</a>
+                <a href="<?php echo BASE_URL; ?>/practice-summary" class="settings-submenu-item <?php echo (strpos($currentUri, 'practice_summary.php') !== false || strpos($currentUri, 'practice-summary') !== false) ? 'active' : ''; ?>">Practice Summary</a>
             </div>
+            <?php endif; ?>
 
+            <?php if ($isAdminUser || has_report_access('patients')): ?>
             <!-- 2. Patients -->
-            <div class="settings-menu-header-item active" onclick="toggleSubmenu('reportPatientsSubmenu', this)">
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('reportPatientsSubmenu', this)">
                 <span>Patients</span>
                 <i class="fa-solid fa-chevron-down"></i>
             </div>
-            <div id="reportPatientsSubmenu" class="settings-submenu-list">
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Patient Summary</a>
+            <div id="reportPatientsSubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/patient-summary" class="settings-submenu-item <?php echo (strpos($currentUri, 'patient_summary.php') !== false || strpos($currentUri, 'patient-summary') !== false) ? 'active' : ''; ?>">Patient Summary</a>
                 <a href="<?php echo BASE_URL; ?>/referral-summary" class="settings-submenu-item <?php echo (strpos($currentUri, 'referral_summary.php') !== false || strpos($currentUri, 'referral-summary') !== false) ? 'active' : ''; ?>">Referral Summary</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Patient List</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Patient Contact List</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Patients in a Period</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Birthday List</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Anniversary List</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Never Visited Patients</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Membership Expiry</a>
+               <a href="<?php echo BASE_URL; ?>/patients-in-period" class="settings-submenu-item <?php echo (strpos($currentUri, 'patients_in_period.php') !== false || strpos($currentUri, 'patients-in-period') !== false) ? 'active' : ''; ?>">Patients in a Period</a>
+                <a href="<?php echo BASE_URL; ?>/never-visited-patients" class="settings-submenu-item <?php echo (strpos($currentUri, 'never_visited_patients.php') !== false || strpos($currentUri, 'never-visited-patients') !== false) ? 'active' : ''; ?>">Never Visited Patients</a>
             </div>
+            <?php endif; ?>
 
+            <?php if ($isAdminUser || has_report_access('appointments')): ?>
             <!-- 3. Appointments -->
-            <div class="settings-menu-header-item active" onclick="toggleSubmenu('reportAppointmentsSubmenu', this)">
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('reportAppointmentsSubmenu', this)">
                 <span>Appointments</span>
                 <i class="fa-solid fa-chevron-down"></i>
             </div>
-            <div id="reportAppointmentsSubmenu" class="settings-submenu-list">
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">By Scheduled Dates</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">By Booked-on Dates</a>
+            <div id="reportAppointmentsSubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/appointments-by-scheduled-date" class="settings-submenu-item <?php echo (strpos($currentUri, 'appointments-by-scheduled-date') !== false || (strpos($currentUri, 'appointment_list.php') !== false && ($_GET['by'] ?? '') !== 'booked')) ? 'active' : ''; ?>">By Scheduled Dates</a>
+                <a href="<?php echo BASE_URL; ?>/appointments-by-booked-date" class="settings-submenu-item <?php echo (strpos($currentUri, 'appointments-by-booked-date') !== false || (strpos($currentUri, 'appointment_list.php') !== false && ($_GET['by'] ?? '') === 'booked')) ? 'active' : ''; ?>">By Booked-on Dates</a>
             </div>
+            <?php endif; ?>
 
+            <?php if ($isAdminUser || has_report_access('treatments')): ?>
             <!-- 4. Treatments -->
-            <div class="settings-menu-header-item active" onclick="toggleSubmenu('reportTreatmentsSubmenu', this)">
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('reportTreatmentsSubmenu', this)">
                 <span>Treatments</span>
                 <i class="fa-solid fa-chevron-down"></i>
             </div>
-            <div id="reportTreatmentsSubmenu" class="settings-submenu-list">
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Treatments Done</a>
-                <a href="<?php echo BASE_URL; ?>/dashboard" class="settings-submenu-item">Open Treatments report</a>
+            <div id="reportTreatmentsSubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/treatments-done" class="settings-submenu-item <?php echo (strpos($currentUri, 'treatments_done.php') !== false || strpos($currentUri, 'treatments-done') !== false) ? 'active' : ''; ?>">Treatments Done</a>
+                <a href="<?php echo BASE_URL; ?>/treatment-plans" class="settings-submenu-item <?php echo (strpos($currentUri, 'treatment_plans.php') !== false || strpos($currentUri, 'treatment-plans') !== false) ? 'active' : ''; ?>">Treatment Plans</a>
+                <a href="<?php echo BASE_URL; ?>/patients-for-treatment" class="settings-submenu-item <?php echo (strpos($currentUri, 'patients_for_treatment.php') !== false || strpos($currentUri, 'patients-for-treatment') !== false) ? 'active' : ''; ?>">Patients for a Treatment</a>
+                <a href="<?php echo BASE_URL; ?>/prescription-list" class="settings-submenu-item <?php echo (strpos($currentUri, 'prescription_list.php') !== false || strpos($currentUri, 'prescription-list') !== false) ? 'active' : ''; ?>">Prescription List</a>
             </div>
+            <?php endif; ?>
+
+            <?php if ($isAdminUser || has_report_access('accounting')): ?>
+            <!-- 5. Accounting -->
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('reportAccountingSubmenu', this)">
+                <span>Accounting</span>
+                <i class="fa-solid fa-chevron-down"></i>
+            </div>
+            <div id="reportAccountingSubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/receivables" class="settings-submenu-item <?php echo (strpos($currentUri, 'receivables.php') !== false || strpos($currentUri, '/receivables') !== false) ? 'active' : ''; ?>">Receivables</a>
+                <a href="<?php echo BASE_URL; ?>/payables" class="settings-submenu-item <?php echo (strpos($currentUri, 'payables.php') !== false || strpos($currentUri, '/payables') !== false) ? 'active' : ''; ?>">Payables</a>
+                <a href="<?php echo BASE_URL; ?>/ledger" class="settings-submenu-item <?php echo (strpos($currentUri, 'ledger.php') !== false || preg_match('#/ledger(/|\?|$)#', $currentUri)) ? 'active' : ''; ?>">Ledger</a>
+                <a href="<?php echo BASE_URL; ?>/expenses-payments" class="settings-submenu-item <?php echo (strpos($currentUri, 'expenses_payments.php') !== false || strpos($currentUri, 'expenses-payments') !== false) ? 'active' : ''; ?>">Expenses &amp; Payments</a>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($isAdminUser || has_report_access('inventory')): ?>
+            <!-- 6. Inventory -->
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('reportInventorySubmenu', this)">
+                <span>Inventory</span>
+                <i class="fa-solid fa-chevron-down"></i>
+            </div>
+            <div id="reportInventorySubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/inventory-purchase-report" class="settings-submenu-item <?php echo (strpos($currentUri, 'modules/reports/inventory_purchase.php') !== false || strpos($currentUri, 'inventory-purchase-report') !== false) ? 'active' : ''; ?>">Inventory Purchase</a>
+                <a href="<?php echo BASE_URL; ?>/inventory-consumption-report" class="settings-submenu-item <?php echo (strpos($currentUri, 'modules/reports/inventory_consumption.php') !== false || strpos($currentUri, 'inventory-consumption-report') !== false) ? 'active' : ''; ?>">Inventory Consumption</a>
+                <a href="<?php echo BASE_URL; ?>/item-purchase-consumption-report" class="settings-submenu-item <?php echo (strpos($currentUri, 'modules/reports/item_purchase_consumption.php') !== false || strpos($currentUri, 'item-purchase-consumption-report') !== false) ? 'active' : ''; ?>">Item Purchase &amp; Consumption</a>
+                <a href="<?php echo BASE_URL; ?>/purchase-consumption-summary-report" class="settings-submenu-item <?php echo (strpos($currentUri, 'modules/reports/purchase_consumption_summary.php') !== false || strpos($currentUri, 'purchase-consumption-summary-report') !== false) ? 'active' : ''; ?>">Purchase &amp; Consumption Summary</a>
+                <a href="<?php echo BASE_URL; ?>/purchase-consumption-detail-report" class="settings-submenu-item <?php echo (strpos($currentUri, 'modules/reports/purchase_consumption_detail.php') !== false || strpos($currentUri, 'purchase-consumption-detail-report') !== false) ? 'active' : ''; ?>">Purchase &amp; Consumption Detail</a>
+                <a href="<?php echo BASE_URL; ?>/inventory-stock-report" class="settings-submenu-item <?php echo (strpos($currentUri, 'modules/reports/inventory_stock.php') !== false || strpos($currentUri, 'inventory-stock-report') !== false) ? 'active' : ''; ?>">Inventory Stock Report</a>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($isAdminUser || has_report_access('lab')): ?>
+            <!-- 7. Lab -->
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('reportLabSubmenu', this)">
+                <span>Lab</span>
+                <i class="fa-solid fa-chevron-down"></i>
+            </div>
+            <div id="reportLabSubmenu" class="settings-submenu-list d-none">
+                <a href="#" class="settings-submenu-item">Lab Tasks</a>
+                <a href="#" class="settings-submenu-item">Lab Bill</a>
+                <a href="#" class="settings-submenu-item">Lab Vendor Repeat Summary</a>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($isAdminUser || has_report_access('tasks')): ?>
+            <!-- 8. Tasks -->
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('reportTasksSubmenu', this)">
+                <span>Tasks</span>
+                <i class="fa-solid fa-chevron-down"></i>
+            </div>
+            <div id="reportTasksSubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/tasks-report" class="settings-submenu-item <?php echo (strpos($currentUri, 'tasks_report.php') !== false || strpos($currentUri, 'tasks-report') !== false) ? 'active' : ''; ?>">Tasks</a>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
+
+    <!-- Admin Secondary Column / Drawer Panel -->
+    <div id="adminDrawer" class="settings-drawer-panel <?php echo $isAdminPage ? '' : 'collapsed'; ?>">
+        <div class="settings-drawer-header">
+            <h6 class="settings-drawer-title"><i class="fa-solid fa-id-card-clip me-2"></i> Admin</h6>
+            <button type="button" class="settings-drawer-close" onclick="toggleAdminDrawer()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <div class="settings-menu-group">
+            <!-- Team -->
+            <?php if (has_admin_module_access('team')): ?>
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('adminTeamSubmenu', this)">
+                <span>Team</span>
+                <i class="fa-solid fa-chevron-down"></i>
+            </div>
+            <div id="adminTeamSubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/doctor-unavailability" class="settings-submenu-item <?php echo $isAdminPage && strpos($currentUri, 'doctor-unavailability') !== false ? 'active' : ''; ?>">Doctor Unavailability</a>
+            </div>
+            <?php endif; ?>
+
+            <!-- 1. Accounting -->
+            <?php if (has_admin_module_access('accounting')): ?>
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('adminAccountingSubmenu', this)">
+                <span>Accounting</span>
+                <i class="fa-solid fa-chevron-down"></i>
+            </div>
+            <div id="adminAccountingSubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/settlements" class="settings-submenu-item <?php echo $isAdminPage && strpos($currentUri, 'settlement') !== false ? 'active' : ''; ?>">Settlements</a>
+                <a href="<?php echo BASE_URL; ?>/payment-receive" class="settings-submenu-item <?php echo $isAdminPage && strpos($currentUri, 'payment-receive') !== false ? 'active' : ''; ?>">Payment Receive</a>
+                <a href="<?php echo BASE_URL; ?>/payment-made" class="settings-submenu-item <?php echo $isAdminPage && strpos($currentUri, 'payment-made') !== false ? 'active' : ''; ?>">Payment Made</a>
+            </div>
+            <?php endif; ?>
+
+            <!-- 3. Inventory -->
+            <?php if (has_admin_module_access('inventory')): ?>
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('adminInventorySubmenu', this)">
+                <span>Inventory</span>
+                <i class="fa-solid fa-chevron-down"></i>
+            </div>
+            <div id="adminInventorySubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/inventory-purchase" class="settings-submenu-item <?php echo $isAdminPage && strpos($currentUri, 'inventory-purchase') !== false ? 'active' : ''; ?>">Purchase</a>
+                <a href="<?php echo BASE_URL; ?>/inventory-consume" class="settings-submenu-item <?php echo $isAdminPage && strpos($currentUri, 'inventory-consume') !== false ? 'active' : ''; ?>">Consume</a>
+            </div>
+            <?php endif; ?>
+
+            <!-- 4. Lab -->
+            <?php if (has_admin_module_access('lab')): ?>
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('adminLabSubmenu', this)">
+                <span>Lab</span>
+                <i class="fa-solid fa-chevron-down"></i>
+            </div>
+            <div id="adminLabSubmenu" class="settings-submenu-list d-none">
+                <a href="#" class="settings-submenu-item">Lab Bill</a>
+                <a href="#" class="settings-submenu-item">Give &amp; Receive Lab work</a>
+            </div>
+            <?php endif; ?>
+
+            <!-- 5. Tasks -->
+            <?php if (has_admin_module_access('tasks')): ?>
+            <div class="settings-menu-header-item" onclick="toggleSubmenu('adminTasksSubmenu', this)">
+                <span>Tasks</span>
+                <i class="fa-solid fa-chevron-down"></i>
+            </div>
+            <div id="adminTasksSubmenu" class="settings-submenu-list d-none">
+                <a href="<?php echo BASE_URL; ?>/recurring-task" class="settings-submenu-item <?php echo $isAdminPage && strpos($currentUri, 'recurring-task') !== false ? 'active' : ''; ?>">Recurring Task</a>
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <script>
+        ['reportsDrawer', 'adminDrawer'].forEach(function(drawerId) {
+            const drawer = document.getElementById(drawerId);
+            if (!drawer) return;
+            const activeItem = drawer.querySelector('.settings-submenu-item.active');
+            const submenu = activeItem ? activeItem.closest('.settings-submenu-list') : drawer.querySelector('.settings-submenu-list');
+            if (!submenu) return;
+            submenu.classList.remove('d-none');
+            const header = submenu.previousElementSibling;
+            if (header && header.classList.contains('settings-menu-header-item')) {
+                header.classList.add('active');
+            }
+        });
+    </script>
 
     <!-- Topbar matching screenshot -->
     <header class="bestosys-topbar">

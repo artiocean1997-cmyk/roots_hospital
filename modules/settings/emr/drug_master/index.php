@@ -9,7 +9,7 @@ $pageTitle = "Drug Master List";
 $statusFilter = isset($_GET['status']) ? clean_input($conn, $_GET['status']) : 'Active';
 $search = isset($_GET['search']) ? clean_input($conn, $_GET['search']) : '';
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
-$perPage = 10;
+$perPage = list_per_page(10);
 $offset = ($page - 1) * $perPage;
 
 $whereSql = "WHERE 1=1";
@@ -85,7 +85,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.drug-master-table-box', 'Drug_Master_List.pdf', 'Drug Master List')" class="export-icon-btn export-pdf" title="Download PDF">
                 <i class="fa-solid fa-file-pdf"></i>
             </a>
-            <a href="javascript:void(0);" onclick="window.print();" class="export-icon-btn export-print" title="Print">
+            <a href="javascript:void(0);" onclick="printTableAsPDF('.drug-master-table-box', 'Drug_Master_List.pdf', 'Drug Master List')" class="export-icon-btn export-print" title="Print">
                 <i class="fa-solid fa-print"></i>
             </a>
         </div>

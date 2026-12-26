@@ -52,6 +52,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($patient_id <= 0 || empty($appointment_date) || empty($start_time)) {
         $error = "Please select a patient, date and start time!";
+    } elseif ($unavail = find_doctor_unavailability($conn, $doctor_id, $appointment_date, $start_time, $end_time)) {
+        $error = doctor_unavailability_message($conn, $doctor_id, $unavail);
     } else {
         $sql = "INSERT INTO appointments (patient_id, doctor_id, appointment_date, start_time, end_time, purpose, status, chair_no, notes) 
                 VALUES ($patient_id, $doctor_id, '$appointment_date', '$start_time', '$end_time', '$purpose', '$status', $chair_no, '$notes')";
@@ -173,6 +175,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <script>
 const doctorWorkingHoursMap = <?php echo json_encode($doctorWorkingHoursMap); ?>;
+const doctorUnavailabilityMap = <?php echo json_encode(get_doctor_unavailability_map($conn)); ?>;
+
+function findDoctorAbsence(docId, dateVal, startMin, endMin) {
+    const list = doctorUnavailabilityMap[docId] || [];
+    const slotStart = `${dateVal}T${minutesToTime(startMin)}`;
+    const slotEnd = `${dateVal}T${minutesToTime(endMin)}`;
+    return list.find(u => u.from < slotEnd && u.to > slotStart) || null;
+}
+
 const dayNamesLookup = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function timeToMinutes(tStr) {
@@ -249,6 +260,8 @@ function updateCreateTimeSlots(preferredTime) {
     timeSelect.innerHTML = '';
 
     let matched = false;
+    let firstAvailable = null;
+    let lastAbsence = null;
     shifts.forEach((shift) => {
         const optGroup = document.createElement('optgroup');
         optGroup.label = `${shift.label} (${formatTime12h(minutesToTime(shift.start))} - ${formatTime12h(minutesToTime(shift.end))})`;
@@ -260,9 +273,17 @@ function updateCreateTimeSlots(preferredTime) {
             opt.value = time24;
             opt.textContent = `${timeLabel} (${time24})`;
 
-            if (currentVal && (currentVal === time24 || currentVal.startsWith(time24))) {
-                opt.selected = true;
-                matched = true;
+            const absence = findDoctorAbsence(docId, dateVal, m, m + 15);
+            if (absence) {
+                opt.disabled = true;
+                opt.textContent += ` - Doctor Unavailable (${absence.reason})`;
+                lastAbsence = absence;
+            } else {
+                if (!firstAvailable) firstAvailable = opt;
+                if (currentVal && (currentVal === time24 || currentVal.startsWith(time24))) {
+                    opt.selected = true;
+                    matched = true;
+                }
             }
 
             optGroup.appendChild(opt);
@@ -273,8 +294,12 @@ function updateCreateTimeSlots(preferredTime) {
         }
     });
 
-    if (!matched && timeSelect.options.length > 0) {
-        timeSelect.selectedIndex = 0;
+    if (!firstAvailable && lastAbsence) {
+        timeSelect.innerHTML = `<option value="">Doctor unavailable on this day (${lastAbsence.reason})</option>`;
+        return;
+    }
+    if (!matched && firstAvailable) {
+        firstAvailable.selected = true;
     }
 }
 

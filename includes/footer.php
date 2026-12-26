@@ -10,7 +10,6 @@
     <!-- html2pdf.js for Client-Side Instant PDF Download -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
-    <!-- Global Download PDF Helper Function -->
     <script>
     // Safety: ensure APP_BASE_URL exists even if a page skipped header.php
     if (typeof window.appUrl !== 'function') {
@@ -21,71 +20,47 @@
             return clean ? (base + '/' + clean) : (base || '/');
         };
     }
+    </script>
 
-    function downloadTableAsPDF(elementSelector, filename = 'document.pdf', docTitle = 'Roots Dental Clinic') {
-        const el = document.querySelector(elementSelector);
-        if (!el) {
-            alert('Printable element not found!');
-            return;
-        }
+    <!-- Letterhead-aware PDF download / print helpers: downloadTableAsPDF(), printTableAsPDF(), LetterheadPdf -->
+    <?php require_once __DIR__ . '/letterhead_config.php'; ?>
 
-        // Clone node to avoid modifying original UI
-        const clone = el.cloneNode(true);
+    <!-- Activity log for browser-only Excel / PDF / print: logActivity('excel'|'pdf'|'print', {description, record_id, patient_id}) -->
+    <script>
+    (function() {
+        const pageName = () => (document.title || '').split(' | ')[0];
+        const pagePatientId = () => /\/patients\/view/.test(location.pathname) ? (new URLSearchParams(location.search).get('id') || '') : '';
 
-        // Remove elements with class no-print from clone
-        clone.querySelectorAll('.no-print').forEach(item => item.remove());
-
-        // Create container for PDF content
-        const pdfWrapper = document.createElement('div');
-        pdfWrapper.style.padding = '15px';
-        pdfWrapper.style.fontFamily = 'Arial, sans-serif';
-        pdfWrapper.style.color = '#1e293b';
-
-        // Add Header
-        const header = document.createElement('div');
-        header.style.textAlign = 'center';
-        header.style.borderBottom = '2px solid #09094e';
-        header.style.paddingBottom = '8px';
-        header.style.marginBottom = '16px';
-        header.innerHTML = `
-            <h2 style="margin:0; color:#09094e; font-size:18px;">Roots Dental Clinic</h2>
-            <p style="margin:4px 0 0 0; color:#64748b; font-size:12px;">${docTitle} | Downloaded on: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
-        `;
-        pdfWrapper.appendChild(header);
-
-        // Ensure table styling inside clone
-        const table = clone.querySelector('table');
-        if (table) {
-            table.style.width = '100%';
-            table.style.borderCollapse = 'collapse';
-            table.querySelectorAll('th, td').forEach(cell => {
-                cell.style.border = '1px solid #cbd5e1';
-                cell.style.padding = '8px 10px';
-                cell.style.fontSize = '11px';
-            });
-            table.querySelectorAll('th').forEach(th => {
-                th.style.backgroundColor = '#f1f5f9';
-                th.style.color = '#0f172a';
-                th.style.textTransform = 'uppercase';
-            });
-        }
-
-        pdfWrapper.appendChild(clone);
-
-        const opt = {
-            margin: [10, 10, 10, 10],
-            filename: filename,
-            image: { type: 'jpeg', quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true },
-            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        window.logActivity = function(action, data) {
+            try {
+                const fd = new FormData();
+                fd.append('log_action', action);
+                Object.entries(data || {}).forEach(([k, v]) => {
+                    if (v !== undefined && v !== null && v !== '') fd.append(k, v);
+                });
+                if (!fd.has('module')) fd.append('module', pageName());
+                if (!fd.has('patient_id') && pagePatientId()) fd.append('patient_id', pagePatientId());
+                navigator.sendBeacon(window.appUrl('api/log-activity'), fd);
+            } catch (e) {}
         };
 
-        if (typeof showToast === 'function') {
-            showToast('Generating and downloading PDF...', 'success');
-        }
-
-        html2pdf().set(opt).from(pdfWrapper).save();
-    }
+        const wrap = (obj, fnName, action, titleOf) => {
+            const original = obj && obj[fnName];
+            if (typeof original !== 'function') return;
+            obj[fnName] = function() {
+                const label = action === 'print' ? 'Printed' : 'Downloaded PDF';
+                logActivity(action, { description: label + ': ' + (titleOf(arguments) || pageName()) });
+                return original.apply(this, arguments);
+            };
+        };
+        const titleFromOpts = o => (o && typeof o === 'object' && o.title) || '';
+        wrap(window, 'downloadTableAsPDF', 'pdf', a => a[2] || a[1]);
+        wrap(window, 'printTableAsPDF', 'print', a => a[2] || a[1]);
+        wrap(window.LetterheadPdf, 'download', 'pdf', a => titleFromOpts(a[2]) || a[1]);
+        wrap(window.LetterheadPdf, 'print', 'print', a => titleFromOpts(a[1]));
+        wrap(window.LetterheadPdf, 'downloadBytes', 'pdf', a => a[1]);
+        wrap(window.LetterheadPdf, 'printBytes', 'print', () => '');
+    })();
     </script>
 
     <!-- Global Toast & Drawer Script -->
@@ -152,34 +127,45 @@
             showToast('Network error while updating status', 'error');
         });
     }
-    function toggleSettingsDrawer() {
-        const drawer = document.getElementById('settingsDrawer');
-        const reportsDrawer = document.getElementById('reportsDrawer');
-        if (reportsDrawer) reportsDrawer.classList.add('collapsed');
-        const body = document.body;
-        if (drawer) {
-            drawer.classList.toggle('collapsed');
-            if (drawer.classList.contains('collapsed')) {
-                body.classList.remove('settings-menu-open');
-            } else {
-                body.classList.add('settings-menu-open');
+    function toggleSidebarDrawer(drawerId) {
+        const drawer = document.getElementById(drawerId);
+        if (!drawer) return;
+        ['settingsDrawer', 'reportsDrawer', 'adminDrawer'].forEach(function(id) {
+            const other = document.getElementById(id);
+            if (other && id !== drawerId) other.classList.add('collapsed');
+        });
+        drawer.classList.toggle('collapsed');
+        document.body.classList.toggle('settings-menu-open', !drawer.classList.contains('collapsed'));
+        syncSidebarDrawerHighlight();
+    }
+
+    function syncSidebarDrawerHighlight() {
+        const items = document.querySelectorAll('.sidebar-nav-item, .sidebar-bottom-item[data-drawer]');
+        items.forEach(function(item) {
+            if (item.dataset.pageActive === undefined) {
+                item.dataset.pageActive = item.classList.contains('active') ? '1' : '0';
             }
-        }
+        });
+        const openDrawer = document.querySelector('.settings-drawer-panel:not(.collapsed)');
+        items.forEach(function(item) {
+            const isActive = openDrawer
+                ? item.dataset.drawer === openDrawer.id
+                : item.dataset.pageActive === '1';
+            item.classList.toggle('active', isActive);
+        });
+    }
+    document.addEventListener('DOMContentLoaded', syncSidebarDrawerHighlight);
+
+    function toggleSettingsDrawer() {
+        toggleSidebarDrawer('settingsDrawer');
     }
 
     function toggleReportsDrawer() {
-        const drawer = document.getElementById('reportsDrawer');
-        const settingsDrawer = document.getElementById('settingsDrawer');
-        if (settingsDrawer) settingsDrawer.classList.add('collapsed');
-        const body = document.body;
-        if (drawer) {
-            drawer.classList.toggle('collapsed');
-            if (drawer.classList.contains('collapsed')) {
-                body.classList.remove('settings-menu-open');
-            } else {
-                body.classList.add('settings-menu-open');
-            }
-        }
+        toggleSidebarDrawer('reportsDrawer');
+    }
+
+    function toggleAdminDrawer() {
+        toggleSidebarDrawer('adminDrawer');
     }
 
     function toggleSubmenu(submenuId, headerEl) {

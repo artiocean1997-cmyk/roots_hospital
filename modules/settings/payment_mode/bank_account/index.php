@@ -6,7 +6,7 @@ check_auth();
 $pageTitle = "Bank Accounts List";
 
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
-$perPage = 10;
+$perPage = list_per_page(10);
 $offset = ($page - 1) * $perPage;
 
 $countRes = mysqli_query($conn, "SELECT COUNT(*) AS total FROM bank_accounts WHERE is_active = 1");
@@ -44,7 +44,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.bank-table-box', 'Bank_Accounts_List.pdf', 'Bank Accounts List')" class="export-icon-btn export-pdf" title="Download PDF">
                 <i class="fa-solid fa-file-pdf"></i>
             </a>
-            <a href="javascript:void(0);" onclick="window.print();" class="export-icon-btn export-print" title="Print">
+            <a href="javascript:void(0);" onclick="printTableAsPDF('.bank-table-box', 'Bank_Accounts_List.pdf', 'Bank Accounts List')" class="export-icon-btn export-print" title="Print">
                 <i class="fa-solid fa-print"></i>
             </a>
         </div>

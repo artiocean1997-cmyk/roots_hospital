@@ -2,6 +2,7 @@
 // C:\xampp\htdocs\roots_hospital\modules\settings\inventory_accounting\inventory_item\index.php
 require_once __DIR__ . '/../../../../config/db.php';
 check_auth();
+ensure_inventory_item_reorder_columns($conn);
 
 $pageTitle = "Inventory Item List";
 
@@ -10,7 +11,7 @@ $statusFilter = isset($_GET['status']) ? clean_input($conn, $_GET['status']) : '
 $categoryFilter = isset($_GET['category']) ? clean_input($conn, $_GET['category']) : '';
 $search = isset($_GET['search']) ? clean_input($conn, $_GET['search']) : '';
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
-$perPage = 10;
+$perPage = list_per_page(10);
 $offset = ($page - 1) * $perPage;
 
 // Fetch categories for dropdown
@@ -108,7 +109,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.inventory-item-table-box', 'Inventory_Item_List.pdf', 'Inventory Item List')" class="export-icon-btn export-pdf" title="Download PDF">
                 <i class="fa-solid fa-file-pdf"></i>
             </a>
-            <a href="javascript:void(0);" onclick="window.print();" class="export-icon-btn export-print" title="Print">
+            <a href="javascript:void(0);" onclick="printTableAsPDF('.inventory-item-table-box', 'Inventory_Item_List.pdf', 'Inventory Item List')" class="export-icon-btn export-print" title="Print">
                 <i class="fa-solid fa-print"></i>
             </a>
         </div>
@@ -122,11 +123,12 @@ require_once __DIR__ . '/../../../../includes/header.php';
         <table class="operatory-table">
             <thead>
                 <tr>
-                    <th>INVENTORY ITEM <i class="fa-solid fa-arrow-up-long fa-xs text-muted"></i><i class="fa-solid fa-arrow-down-long fa-xs text-muted"></i> <i class="fa-solid fa-filter fa-xs text-muted"></i></th>
-                    <th>CATEGORY <i class="fa-solid fa-arrow-up-long fa-xs text-muted"></i><i class="fa-solid fa-arrow-down-long fa-xs text-muted"></i> <i class="fa-solid fa-filter fa-xs text-muted"></i></th>
+                    <th>INVENTORY ITEM</th>
+                    <th>CATEGORY</th>
                     <th>PREFERRED BRANDS</th>
                     <th>UNIT OF MEASURE CODE</th>
                     <th>UNIT OF MEASURE DESCRIPTION</th>
+                    <th>STOCK COUNT</th>
                     <th>NOTES</th>
                     <th>ACTIVE</th>
                     <th class="no-print text-end" style="width: 45px;"></th>
@@ -150,6 +152,9 @@ require_once __DIR__ . '/../../../../includes/header.php';
                             </td>
                             <td>
                                 <span class="text-secondary"><?php echo htmlspecialchars($item['uom_description'] ?? ''); ?></span>
+                            </td>
+                            <td>
+                                <span class="fw-semibold text-dark"><?php echo intval($item['stock_count'] ?? 0); ?></span>
                             </td>
                             <td>
                                 <span class="text-secondary"><?php echo htmlspecialchars($item['notes'] ?? ''); ?></span>
@@ -183,7 +188,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
                     <?php endforeach; ?>
                 <?php else: ?>
                     <tr>
-                        <td colspan="8" class="text-center py-4 text-muted">No inventory items found. Click "+ New" to add one.</td>
+                        <td colspan="9" class="text-center py-4 text-muted">No inventory items found. Click "+ New" to add one.</td>
                     </tr>
                 <?php endif; ?>
             </tbody>
@@ -270,7 +275,29 @@ require_once __DIR__ . '/../../../../includes/header.php';
                         </div>
                     </div>
 
-                    <!-- Row 4: Is Active Checkbox -->
+                    <!-- Row 4: Stock Count -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <div class="outline-field-wrap mb-0">
+                                <span class="outline-floating-label">Stock Count</span>
+                                <input type="number" name="stock_count" id="item_stock_count" class="outline-input" placeholder="Stock Count" min="0" step="1" value="0">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="outline-field-wrap mb-0">
+                                <span class="outline-floating-label">Reorder Level</span>
+                                <input type="number" name="reorder_level" id="item_reorder_level" class="outline-input" placeholder="Reorder Level" min="0" step="1">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="outline-field-wrap mb-0">
+                                <span class="outline-floating-label">Reorder Qty</span>
+                                <input type="number" name="reorder_qty" id="item_reorder_qty" class="outline-input" placeholder="Reorder Qty" min="0" step="1">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Row 5: Is Active Checkbox -->
                     <div class="row g-3">
                         <div class="col-12">
                             <label class="custom-radio-item mb-0">
@@ -313,6 +340,9 @@ function openItemModal() {
     document.getElementById('item_preferred_brands').value = '';
     document.getElementById('item_uom_code').value = 'Carton';
     document.getElementById('item_uom_desc').value = '';
+    document.getElementById('item_stock_count').value = 0;
+    document.getElementById('item_reorder_level').value = '';
+    document.getElementById('item_reorder_qty').value = '';
     document.getElementById('item_notes_input').value = '';
     document.getElementById('item_is_active').checked = true;
 
@@ -333,6 +363,9 @@ function editItem(item) {
     document.getElementById('item_preferred_brands').value = item.preferred_brands || '';
     document.getElementById('item_uom_code').value = item.uom_code || 'Carton';
     document.getElementById('item_uom_desc').value = item.uom_description || '';
+    document.getElementById('item_stock_count').value = item.stock_count || 0;
+    document.getElementById('item_reorder_level').value = item.reorder_level ?? '';
+    document.getElementById('item_reorder_qty').value = item.reorder_qty ?? '';
     document.getElementById('item_notes_input').value = item.notes || '';
     document.getElementById('item_is_active').checked = (item.is_active == 1);
 

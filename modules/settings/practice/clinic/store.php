@@ -60,6 +60,40 @@ if ($action === 'save_clinic_settings') {
         }
     }
 
+    // Handle Letterhead upload (PDF only)
+    $lhColRes = mysqli_query($conn, "SHOW COLUMNS FROM clinic_settings LIKE 'letterhead'");
+    if ($lhColRes && mysqli_num_rows($lhColRes) === 0) {
+        mysqli_query($conn, "ALTER TABLE clinic_settings ADD COLUMN letterhead VARCHAR(255) DEFAULT NULL");
+    }
+
+    $letterheadSql = "";
+    $letterheadName = null;
+    if (isset($_FILES['letterhead']) && $_FILES['letterhead']['error'] !== UPLOAD_ERR_NO_FILE) {
+        $lhFile = $_FILES['letterhead'];
+        if ($lhFile['error'] !== UPLOAD_ERR_OK) {
+            echo json_encode(['status' => 'error', 'message' => 'Letterhead upload failed. Please try again.']);
+            exit();
+        }
+        $ext = strtolower(pathinfo($lhFile['name'], PATHINFO_EXTENSION));
+        $mime = function_exists('finfo_open') ? finfo_file(finfo_open(FILEINFO_MIME_TYPE), $lhFile['tmp_name']) : 'application/pdf';
+        if ($ext !== 'pdf' || $mime !== 'application/pdf') {
+            echo json_encode(['status' => 'error', 'message' => 'Letterhead must be a PDF file.']);
+            exit();
+        }
+        if ($lhFile['size'] > 10 * 1024 * 1024) {
+            echo json_encode(['status' => 'error', 'message' => 'Letterhead PDF must be 10 MB or smaller.']);
+            exit();
+        }
+        $letterheadName = "letterhead_" . time() . ".pdf";
+        if (!move_uploaded_file($lhFile['tmp_name'], $uploadDir . $letterheadName)) {
+            echo json_encode(['status' => 'error', 'message' => 'Could not save letterhead file.']);
+            exit();
+        }
+        $letterheadSql = ", letterhead = '$letterheadName'";
+    } elseif (!empty($_POST['remove_letterhead'])) {
+        $letterheadSql = ", letterhead = NULL";
+    }
+
     // Check if record exists
     $chk = mysqli_query($conn, "SELECT id FROM clinic_settings LIMIT 1");
     if ($chk && mysqli_num_rows($chk) > 0) {
@@ -87,6 +121,7 @@ if ($action === 'save_clinic_settings') {
             secondary_color = '$secondary_color'
             $logo1Sql
             $logo2Sql
+            $letterheadSql
             WHERE id = $cId";
 
         if (mysqli_query($conn, $updateQuery)) {
@@ -96,9 +131,9 @@ if ($action === 'save_clinic_settings') {
         }
     } else {
         $insertQuery = "INSERT INTO clinic_settings 
-            (clinic_name, billing_name, tagline, owner_name, website, center_name, center_short_name, address, address_line1, address_line2, locality, city, state, pincode, country, phone, primary_color, secondary_color)
+            (clinic_name, billing_name, tagline, owner_name, website, center_name, center_short_name, address, address_line1, address_line2, locality, city, state, pincode, country, phone, primary_color, secondary_color, letterhead)
             VALUES 
-            ('$clinic_name', '$billing_name', '$tagline', '$owner_name', '$website', '$center_name', '$center_short_name', '$fullAddress', '$address_line1', '$address_line2', '$locality', '$city', '$state', '$pincode', '$country', '$phone', '$primary_color', '$secondary_color')";
+            ('$clinic_name', '$billing_name', '$tagline', '$owner_name', '$website', '$center_name', '$center_short_name', '$fullAddress', '$address_line1', '$address_line2', '$locality', '$city', '$state', '$pincode', '$country', '$phone', '$primary_color', '$secondary_color', " . ($letterheadName ? "'$letterheadName'" : "NULL") . ")";
 
         if (mysqli_query($conn, $insertQuery)) {
             echo json_encode(['status' => 'success', 'message' => 'Clinic settings saved successfully!']);

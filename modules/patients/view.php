@@ -1250,7 +1250,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         exit();
     }
     $previousDue = get_patient_outstanding_due($conn, $id);
-    $totalPayable = round($previousDue + ($hasNewItems ? $finalAmount : 0), 2);
+    $advanceBalance = get_patient_advance_balance($conn, $id);
+    $totalPayable = round(max(0.0, $previousDue + ($hasNewItems ? $finalAmount : 0) - $advanceBalance), 2);
     if ($paidAmount > $totalPayable + 0.005) {
         echo json_encode(['status' => 'error', 'message' => 'Payment amount cannot be more than total pending amount (₹' . number_format($totalPayable, 2) . ').']);
         exit();
@@ -1290,6 +1291,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 mysqli_query($conn, "INSERT INTO invoice_items (invoice_id, item_description, tooth_no, quantity, unit_price, total_price)
                                      VALUES ($invoiceId, '$descEsc', '$toothEsc', $qty, $unitPrice, $rowTotal)");
             }
+        }
+
+        if ($advanceBalance > 0) {
+            apply_patient_advance($conn, $id);
         }
 
         if ($paidAmount > 0) {
@@ -1363,6 +1368,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit();
 }
 
+ensure_refunds_table($conn);
+
 // Handle Update Receipt / Invoice Record AJAX
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_patient_invoice_receipt') {
     header('Content-Type: application/json');
@@ -1402,17 +1409,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         exit();
     }
 
+    // payments rows hold the gross amount received; invoice paid_amount is net of refunds
+    $refSumRes = mysqli_query($conn, "SELECT COALESCE(SUM(amount), 0) AS s FROM refunds WHERE invoice_id = $invId AND patient_id = $id");
+    $refundedAmt = round(floatval(($refSumRes ? mysqli_fetch_assoc($refSumRes) : [])['s'] ?? 0), 2);
+    $grossPaidAmt = round($paidAmt + $refundedAmt, 2);
+
     $payChk = mysqli_query($conn, "SELECT id FROM payments WHERE invoice_id = $invId AND patient_id = $id ORDER BY id ASC");
     $payRow = $payChk ? mysqli_fetch_assoc($payChk) : null;
     if ($payChk && mysqli_num_rows($payChk) > 1) {
         mysqli_query($conn, "DELETE FROM payments WHERE invoice_id = $invId AND patient_id = $id");
         $payRow = null;
     }
-    if ($paidAmt > 0) {
+    if ($grossPaidAmt > 0) {
         if ($payRow) {
-            mysqli_query($conn, "UPDATE payments SET doctor_id = $docSql, amount = $paidAmt, payment_method = '$methodEsc', payment_account = $accSql, payment_additional_info = $addSql, payment_date = '$dateEsc', notes = '$notesEsc' WHERE id = " . intval($payRow['id']));
+            mysqli_query($conn, "UPDATE payments SET doctor_id = $docSql, amount = $grossPaidAmt, payment_method = '$methodEsc', payment_account = $accSql, payment_additional_info = $addSql, payment_date = '$dateEsc', notes = '$notesEsc' WHERE id = " . intval($payRow['id']));
         } else {
-            mysqli_query($conn, "INSERT INTO payments (invoice_id, patient_id, doctor_id, amount, payment_method, payment_account, payment_additional_info, payment_date, notes) VALUES ($invId, $id, $docSql, $paidAmt, '$methodEsc', $accSql, $addSql, '$dateEsc', '$notesEsc')");
+            mysqli_query($conn, "INSERT INTO payments (invoice_id, patient_id, doctor_id, amount, payment_method, payment_account, payment_additional_info, payment_date, notes) VALUES ($invId, $id, $docSql, $grossPaidAmt, '$methodEsc', $accSql, $addSql, '$dateEsc', '$notesEsc')");
         }
     } elseif ($payRow) {
         mysqli_query($conn, "DELETE FROM payments WHERE invoice_id = $invId AND patient_id = $id");
@@ -1476,6 +1488,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit();
 }
 
+// Handle Refund against Invoice AJAX
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'refund_patient_invoice_payment') {
+    header('Content-Type: application/json');
+    $invId = intval($_POST['invoice_id'] ?? 0);
+    $refAmt = round(max(0.0, floatval($_POST['amount'] ?? 0)), 2);
+    $refDate = trim($_POST['refund_date'] ?? date('Y-m-d'));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $refDate)) {
+        $refDate = date('Y-m-d');
+    }
+    $refMethod = trim($_POST['refund_method'] ?? 'Cash');
+    if (!in_array($refMethod, ['Cash', 'Bank', 'Wallet'], true)) {
+        $refMethod = 'Cash';
+    }
+    $reason = trim($_POST['reason'] ?? '');
+
+    if ($reason === '') {
+        echo json_encode(['status' => 'error', 'message' => 'Please enter the reason for refund.']);
+        exit();
+    }
+    if ($refAmt <= 0) {
+        echo json_encode(['status' => 'error', 'message' => 'Please enter a valid refund amount.']);
+        exit();
+    }
+
+    mysqli_begin_transaction($conn);
+    $invRes = mysqli_query($conn, "SELECT * FROM invoices WHERE id = $invId AND patient_id = $id LIMIT 1 FOR UPDATE");
+    if (!$invRes || !($invRow = mysqli_fetch_assoc($invRes))) {
+        mysqli_rollback($conn);
+        echo json_encode(['status' => 'error', 'message' => 'Invoice not found.']);
+        exit();
+    }
+    $totalAmt = round(floatval($invRow['total_amount'] ?? 0), 2);
+    $paidAmt = round(floatval($invRow['paid_amount'] ?? 0), 2);
+    if ($refAmt > $paidAmt) {
+        mysqli_rollback($conn);
+        echo json_encode(['status' => 'error', 'message' => 'Refund cannot be more than the amount paid (' . number_format($paidAmt, 2) . ').']);
+        exit();
+    }
+
+    $newPaid = round($paidAmt - $refAmt, 2);
+    $newDue = round(max(0.0, $totalAmt - $newPaid), 2);
+    $payStatus = invoice_payment_status($totalAmt, $newPaid);
+    $methodEsc = mysqli_real_escape_string($conn, $refMethod);
+    $dateEsc = mysqli_real_escape_string($conn, $refDate);
+    $reasonEsc = mysqli_real_escape_string($conn, $reason);
+    $curUid = intval($_SESSION['user_id'] ?? 0);
+    $createdBySql = $curUid > 0 ? $curUid : 'NULL';
+
+    $okRef = mysqli_query($conn, "INSERT INTO refunds (invoice_id, patient_id, amount, refund_method, refund_date, reason, created_by) VALUES ($invId, $id, $refAmt, '$methodEsc', '$dateEsc', '$reasonEsc', $createdBySql)");
+    $okInv = $okRef && mysqli_query($conn, "UPDATE invoices SET paid_amount = $newPaid, due_amount = $newDue, payment_status = '$payStatus' WHERE id = $invId AND patient_id = $id");
+    if ($okInv) {
+        mysqli_commit($conn);
+        echo json_encode(['status' => 'success', 'message' => 'Refund of ' . number_format($refAmt, 2) . ' recorded successfully!']);
+    } else {
+        $err = mysqli_error($conn);
+        mysqli_rollback($conn);
+        echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $err]);
+    }
+    exit();
+}
+
 // Handle Delete Receipt / Invoice Record AJAX
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_patient_invoice_receipt') {
     header('Content-Type: application/json');
@@ -1492,6 +1565,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 
     mysqli_query($conn, "DELETE FROM payments WHERE invoice_id = $invId AND patient_id = $id");
+    mysqli_query($conn, "DELETE FROM refunds WHERE invoice_id = $invId AND patient_id = $id");
     mysqli_query($conn, "DELETE FROM invoice_items WHERE invoice_id = $invId");
     if (mysqli_query($conn, "DELETE FROM invoices WHERE id = $invId AND patient_id = $id")) {
         // Unmark is_billed flags on linked Treatment Done & Package items so they become billable again
@@ -1600,6 +1674,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     if (!has_permission('appointment', 'entry', $aptDate, $aptDoctorId)) {
         echo json_encode(['status' => 'error', 'message' => 'You do not have permission to book an appointment!']);
+        exit();
+    }
+
+    $unavail = find_doctor_unavailability($conn, $aptDoctorId, $aptDate, $aptStartTime, $aptEndTime);
+    if ($unavail) {
+        echo json_encode(['status' => 'error', 'message' => doctor_unavailability_message($conn, $aptDoctorId, $unavail)]);
         exit();
     }
 
@@ -1957,6 +2037,10 @@ foreach ($patientVisitsList as $visit) {
     }
 }
 
+$patientAdvance = get_patient_advance_balance($conn, $id);
+$advanceLeft = round(max(0.0, $patientAdvance - $pendingAmount), 2);
+$pendingAmount = round(max(0.0, $pendingAmount - $patientAdvance), 2);
+
 // Fetch invoice items & payments for Bills/Receipts ledger modal
 $invoiceItemsMap = [];
 $iiRes = mysqli_query($conn, "SELECT ii.* FROM invoice_items ii INNER JOIN invoices i ON ii.invoice_id = i.id WHERE i.patient_id = $id ORDER BY ii.id ASC");
@@ -1971,7 +2055,7 @@ if ($iiRes) {
 }
 
 $invoicePaymentsMap = [];
-$ipRes = mysqli_query($conn, "SELECT invoice_id, amount, payment_method, payment_account, payment_date FROM payments WHERE patient_id = $id ORDER BY payment_date ASC, id ASC");
+$ipRes = mysqli_query($conn, "SELECT p.invoice_id, p.amount, p.payment_method, p.payment_account, p.payment_date, d.title AS doc_title, d.first_name AS doc_first, d.surname AS doc_last FROM payments p LEFT JOIN doctors d ON d.id = p.doctor_id WHERE p.patient_id = $id ORDER BY p.payment_date ASC, p.id ASC");
 if ($ipRes) {
     while ($ipRow = mysqli_fetch_assoc($ipRes)) {
         $ipMode = trim($ipRow['payment_method'] ?: 'Cash');
@@ -1981,8 +2065,33 @@ if ($ipRes) {
         $invoicePaymentsMap[intval($ipRow['invoice_id'])][] = [
             'date_formatted' => date('j M, Y', strtotime($ipRow['payment_date'])),
             'mode' => $ipMode,
+            'doctor_name' => preg_replace('/\s+/', ' ', trim(($ipRow['doc_title'] ?? '') . ' ' . ($ipRow['doc_first'] ?? '') . ' ' . ($ipRow['doc_last'] ?? ''))),
             'amount' => floatval($ipRow['amount'] ?? 0)
         ];
+    }
+}
+
+$invoiceNoMap = [];
+foreach ($invoicesList as $invItem) {
+    $invoiceNoMap[intval($invItem['id'])] = $invItem['invoice_no'] ?: strval($invItem['id']);
+}
+
+$refundsList = [];
+$invoiceRefundsMap = [];
+$invoiceRefundTotals = [];
+$refRes = mysqli_query($conn, "SELECT * FROM refunds WHERE patient_id = $id ORDER BY refund_date ASC, id ASC");
+if ($refRes) {
+    while ($refRow = mysqli_fetch_assoc($refRes)) {
+        $refInvId = intval($refRow['invoice_id']);
+        $refRow['invoice_no'] = $invoiceNoMap[$refInvId] ?? strval($refInvId);
+        $refRow['date_formatted'] = date('j M, Y', strtotime($refRow['refund_date']));
+        $refundsList[] = $refRow;
+        $invoiceRefundsMap[$refInvId][] = [
+            'date_formatted' => $refRow['date_formatted'],
+            'mode' => $refRow['refund_method'] ?: 'Cash',
+            'amount' => floatval($refRow['amount'] ?? 0)
+        ];
+        $invoiceRefundTotals[$refInvId] = round(($invoiceRefundTotals[$refInvId] ?? 0) + floatval($refRow['amount'] ?? 0), 2);
     }
 }
 
@@ -2006,6 +2115,7 @@ foreach (array_reverse($invoicesList) as $invItem) {
         'doctor_name' => $docFull,
         'items' => $invoiceItemsMap[$invIdInt] ?? [],
         'payments' => $invoicePaymentsMap[$invIdInt] ?? [],
+        'refunds' => $invoiceRefundsMap[$invIdInt] ?? [],
         'mode_text' => '',
         'total_amount' => floatval($invItem['total_amount'] ?? 0),
         'paid_amount' => floatval($invItem['paid_amount'] ?? 0),
@@ -2034,28 +2144,35 @@ if ($payLedgerRes) {
         if (!empty($pr['payment_additional_info'])) {
             $modeLine .= ' - ' . trim($pr['payment_additional_info']);
         }
+        $payAmt = floatval($pr['amount'] ?? 0);
+        $isAdvance = $pr['invoice_id'] === null;
         $billsLedgerEntries[] = [
             'key' => 'pay_' . $payIdInt,
             'type' => 'receipt',
+            'is_advance' => $isAdvance,
             'sort_order' => 2,
             'id' => $payIdInt,
             'raw_date' => $rawDate,
             'date_formatted' => date('j M, Y', strtotime($rawDate)),
-            'voucher' => 'Receipt #' . $payIdInt,
+            'voucher' => ($isAdvance ? 'Advance Receipt #' : 'Receipt #') . $payIdInt,
             'voucher_no' => strval($payIdInt),
             'particular' => $modeLine,
             'doctor_name' => $docFull,
             'items' => [],
             'mode_text' => $modeLine,
+            'notes' => trim($pr['notes'] ?? ''),
+            'total_amount' => 0.0,
+            'paid_amount' => $isAdvance ? $payAmt : 0.0,
+            'due_amount' => 0.0,
             'debit' => 0.0,
-            'credit' => floatval($pr['amount'] ?? 0)
+            'credit' => $payAmt
         ];
     }
 }
 
 foreach (array_reverse($invoicesList) as $invItem) {
     $invIdInt = intval($invItem['id']);
-    $paidAmt = floatval($invItem['paid_amount'] ?? 0);
+    $paidAmt = round(floatval($invItem['paid_amount'] ?? 0) + ($invoiceRefundTotals[$invIdInt] ?? 0), 2);
     if ($paidAmt > 0 && !isset($paidInvoiceIdsInPayments[$invIdInt])) {
         $rawDate = !empty($invItem['invoice_date']) ? $invItem['invoice_date'] : date('Y-m-d', strtotime($invItem['created_at'] ?? 'now'));
         $docFull = trim(($invItem['doc_title'] ? $invItem['doc_title'] . ' ' : '') . ($invItem['first_name'] ?? '') . ' ' . ($invItem['surname'] ?? ''));
@@ -2081,6 +2198,30 @@ foreach (array_reverse($invoicesList) as $invItem) {
             'credit' => $paidAmt
         ];
     }
+}
+
+foreach ($refundsList as $refRow) {
+    $refIdInt = intval($refRow['id']);
+    $modeLine = trim($refRow['refund_method'] ?: 'Cash') . ' - Invoice #' . $refRow['invoice_no'];
+    if (trim($refRow['reason'] ?? '') !== '') {
+        $modeLine .= ' - ' . trim($refRow['reason']);
+    }
+    $billsLedgerEntries[] = [
+        'key' => 'ref_' . $refIdInt,
+        'type' => 'refund',
+        'sort_order' => 3,
+        'id' => $refIdInt,
+        'raw_date' => $refRow['refund_date'],
+        'date_formatted' => $refRow['date_formatted'],
+        'voucher' => 'Refund #' . $refIdInt,
+        'voucher_no' => strval($refIdInt),
+        'particular' => $modeLine,
+        'doctor_name' => '',
+        'items' => [],
+        'mode_text' => $modeLine,
+        'debit' => floatval($refRow['amount'] ?? 0),
+        'credit' => 0.0
+    ];
 }
 
 usort($billsLedgerEntries, function ($a, $b) {
@@ -2166,7 +2307,7 @@ require_once __DIR__ . '/../../includes/header.php';
                         <div class="emr-quick-tools justify-content-between px-1">
                             <a href="<?php echo BASE_URL; ?>/calendar" class="emr-tool-btn" title="Calendar" aria-label="Open Calendar"><i class="fa-regular fa-calendar"></i></a>
                             <button type="button" class="emr-tool-btn" onclick="openBillsReceiptsModal()" title="Bills/Receipts"><i class="fa-solid fa-file-invoice"></i></button>
-                            <button type="button" class="emr-tool-btn" onclick="openPatientLedgerModal()" title="Ledger"><i class="fa-solid fa-bag-shopping"></i></button>
+                            <button type="button" class="emr-tool-btn d-none" onclick="openPatientLedgerModal()" title="Ledger"><i class="fa-solid fa-bag-shopping"></i></button>
                             <a href="<?php echo BASE_URL; ?>/patients/edit?id=<?php echo $id; ?>" class="emr-tool-btn" title="Edit Patient"><i class="fa-solid fa-pen"></i></a>
                         </div>
                     </div>
@@ -2276,6 +2417,11 @@ require_once __DIR__ . '/../../includes/header.php';
                                         <?php if ($pendingAmount > 0): ?>
                                             <button type="button" class="btn btn-primary btn-sm ms-2" onclick="openCreateBillModal(true, <?php echo floatval($pendingAmount); ?>)">Pay</button>
                                         <?php endif; ?>
+                                    </div>
+                                <?php elseif ($advanceLeft > 0): ?>
+                                    <div class="emr-pending-highlight" style="background:#ecfdf5;border-color:#a7f3d0;color:#047857;">
+                                        <span>Advance Amount</span>
+                                        <strong>₹<?php echo number_format($advanceLeft, 2); ?></strong>
                                     </div>
                                 <?php endif; ?>
                             </div>
@@ -3549,6 +3695,8 @@ require_once __DIR__ . '/../../includes/header.php';
                                                                     data-item-index="<?php echo intval($tpRow['item_index']); ?>"
                                                                     data-doc-id="<?php echo intval(!empty($tpItem['doctor_id']) ? $tpItem['doctor_id'] : $tpRow['default_doc_id']); ?>"
                                                                     data-item='<?php echo htmlspecialchars(json_encode($tpItem, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8'); ?>'>
+                                                            <?php else: ?>
+                                                                <span class="tp-done-badge" title="Moved to Treatment Done"><i class="fa-solid fa-check me-1"></i>Done</span>
                                                             <?php endif; ?>
                                                         </td>
                                                         <td class="no-print text-end">
@@ -4170,7 +4318,9 @@ require_once __DIR__ . '/../../includes/header.php';
                                                 if (!empty($inv['payment_account'])) {
                                                     $modeDisp .= ' (' . $inv['payment_account'] . ')';
                                                 }
-                                                $receiptAmount = floatval($inv['paid_amount'] ?: $inv['total_amount']);
+                                                $invRefunded = floatval($invoiceRefundTotals[intval($inv['id'])] ?? 0);
+                                                $invNetPaid = floatval($inv['paid_amount'] ?? 0);
+                                                $receiptAmount = ($invNetPaid + $invRefunded) > 0 ? ($invNetPaid + $invRefunded) : floatval($inv['total_amount']);
                                                 $receiptDate = !empty($inv['invoice_date']) ? date('d M, Y', strtotime($inv['invoice_date'])) : '';
                                                 $receiptPhone = preg_replace('/[^0-9]/', '', $patient['phone'] ?? '');
                                                 if (strlen($receiptPhone) === 10) {
@@ -4194,15 +4344,44 @@ require_once __DIR__ . '/../../includes/header.php';
                                                 <tr>
                                                     <td><?php echo $voucherNum; ?></td>
                                                     <td><?php echo htmlspecialchars($modeDisp); ?></td>
-                                                    <td><?php echo number_format($inv['paid_amount'] ?: $inv['total_amount'], 2); ?></td>
+                                                    <td>
+                                                        <?php echo number_format($receiptAmount, 2); ?>
+                                                        <?php if ($invRefunded > 0): ?>
+                                                            <div class="small text-danger">Refunded <?php echo number_format($invRefunded, 2); ?></div>
+                                                        <?php endif; ?>
+                                                    </td>
                                                     <td><?php echo htmlspecialchars($inv['notes'] ?: ''); ?></td>
                                                     <td><?php echo htmlspecialchars($docName); ?></td>
                                                     <td class="right">
                                                         <div class="emr-row-actions">
+                                                            <?php if ($invNetPaid > 0): ?>
+                                                                <a href="#" onclick="openRefundModal(<?php echo intval($inv['id']); ?>, <?php echo htmlspecialchars(json_encode($inv['invoice_no'] ?: strval($inv['id'])), ENT_QUOTES, 'UTF-8'); ?>, <?php echo $invNetPaid; ?>); return false;" class="text-danger" aria-label="Refund" title="Refund"><i class="fa-solid fa-rotate-left"></i></a>
+                                                            <?php endif; ?>
                                                             <a href="<?php echo htmlspecialchars($receiptShareUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" aria-label="Share receipt on WhatsApp" title="Share receipt on WhatsApp"><i class="fa-solid fa-share-nodes"></i></a>
                                                             <a href="<?php echo BASE_URL; ?>/billing/print?id=<?php echo $inv['id']; ?>" onclick="printReceiptInvoice(<?php echo intval($inv['id']); ?>); return false;" class="text-secondary"><i class="fa-solid fa-print" title="Print"></i></a>
                                                         </div>
                                                     </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+
+                                        <?php if (!empty($refundsList)): ?>
+                                            <tr class="receipts-header">
+                                                <td colspan="6">Refunds</td>
+                                            </tr>
+                                            <?php foreach (array_reverse($refundsList) as $refRow): ?>
+                                                <tr>
+                                                    <td>Refund #<?php echo intval($refRow['id']); ?></td>
+                                                    <td><?php echo htmlspecialchars($refRow['refund_method'] ?: 'Cash'); ?></td>
+                                                    <td class="text-danger">-<?php echo number_format(floatval($refRow['amount']), 2); ?></td>
+                                                    <td>
+                                                        <?php echo htmlspecialchars('Invoice #' . $refRow['invoice_no'] . ' - ' . $refRow['date_formatted']); ?>
+                                                        <?php if (trim($refRow['reason'] ?? '') !== ''): ?>
+                                                            <div class="small text-muted"><?php echo htmlspecialchars($refRow['reason']); ?></div>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                    <td></td>
+                                                    <td class="right"></td>
                                                 </tr>
                                             <?php endforeach; ?>
                                         <?php endif; ?>
@@ -4278,8 +4457,11 @@ require_once __DIR__ . '/../../includes/header.php';
                     <div id="tab_payment" class="p-4 d-none">
                         <div class="d-flex align-items-center justify-content-between mb-3">
                             <h6 class="fw-bold mb-0 text-navy">Bills/Receipts</h6>
+                            <button type="button" class="cn-saved-print-btn" onclick="printPaymentTab()" title="Print Bills/Receipts">
+                                <i class="fa-solid fa-print"></i>
+                            </button>
                         </div>
-                        <div class="bills-ledger-table-wrap">
+                        <div class="bills-ledger-table-wrap" id="paymentTabTableWrap">
                             <table class="bills-ledger-table">
                                 <thead>
                                     <tr>
@@ -5595,6 +5777,10 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
                             <span class="bill-totals-label">Previous Due</span>
                             <span id="billPreviousDue">0.00</span>
                         </div>
+                        <div class="bill-totals-grid d-none" id="billAdvanceRow">
+                            <span class="bill-totals-label">Advance</span>
+                            <span id="billAdvance">0.00</span>
+                        </div>
                         <div class="bill-totals-grid bill-final-amount-row d-none" id="billTotalPayableRow">
                             <span class="bill-totals-label">Total Payable</span>
                             <span id="billTotalPayable">0.00</span>
@@ -5791,6 +5977,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
                         <option value="All" selected>All</option>
                         <option value="Invoice">Invoice</option>
                         <option value="Receipt">Receipt</option>
+                        <option value="Refund">Refund</option>
                     </select>
                 </div>
 
@@ -11081,10 +11268,12 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         if (document.getElementById('billFinalAmount')) document.getElementById('billFinalAmount').innerText = fmt(currentBillFinalTotal);
         if (document.getElementById('billPreviousDue')) document.getElementById('billPreviousDue').innerText = fmt(billPreviousDueAmount);
         if (document.getElementById('billPreviousDueRow')) document.getElementById('billPreviousDueRow').classList.toggle('d-none', billPreviousDueAmount <= 0);
-        const totalPayable = roundBillAmount(currentBillFinalTotal + billPreviousDueAmount);
-        const previousTotalPayable = roundBillAmount(previousFinalTotal + billPreviousDueAmount);
+        if (document.getElementById('billAdvance')) document.getElementById('billAdvance').innerText = '- ' + fmt(billAdvanceAmount);
+        if (document.getElementById('billAdvanceRow')) document.getElementById('billAdvanceRow').classList.toggle('d-none', billAdvanceAmount <= 0);
+        const totalPayable = billTotalPayableFor(currentBillFinalTotal);
+        const previousTotalPayable = billTotalPayableFor(previousFinalTotal);
         if (document.getElementById('billTotalPayable')) document.getElementById('billTotalPayable').innerText = fmt(totalPayable);
-        if (document.getElementById('billTotalPayableRow')) document.getElementById('billTotalPayableRow').classList.toggle('d-none', billPreviousDueAmount <= 0);
+        if (document.getElementById('billTotalPayableRow')) document.getElementById('billTotalPayableRow').classList.toggle('d-none', billPreviousDueAmount <= 0 && billAdvanceAmount <= 0);
 
         const paymentInput = document.getElementById('billPaymentAmountInput');
         if (paymentInput) {
@@ -11096,6 +11285,10 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
     }
 
     const billPreviousDueAmount = <?php echo json_encode(round($totalDue, 2)); ?>;
+    const billAdvanceAmount = <?php echo json_encode($patientAdvance); ?>;
+    function billTotalPayableFor(finalTotal) {
+        return roundBillAmount(Math.max(0, finalTotal + billPreviousDueAmount - billAdvanceAmount));
+    }
 
     function openCreateBillModal(allowPendingOnly = false, pendingAmtOverride = 0) {
         const checkedChks = Array.from(document.querySelectorAll('.bill-item-chk:checked'));
@@ -11135,7 +11328,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         const doctorNameLabel = document.getElementById('billPaymentDoctorName');
         if (doctorNameLabel) doctorNameLabel.textContent = doctorName;
         const payAmtIn = document.getElementById('billPaymentAmountInput');
-        if (payAmtIn) payAmtIn.value = roundBillAmount(currentBillFinalTotal + billPreviousDueAmount).toFixed(2);
+        if (payAmtIn) payAmtIn.value = billTotalPayableFor(currentBillFinalTotal).toFixed(2);
         const payNotesIn = document.getElementById('billPaymentNotes');
         if (payNotesIn) payNotesIn.value = '';
         const cashRadio = document.querySelector('input[name="bill_payment_mode"][value="Cash"]');
@@ -11161,7 +11354,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             return;
         }
         recalculateCreateBillTotal();
-        const maxPayable = roundBillAmount(currentBillFinalTotal + billPreviousDueAmount);
+        const maxPayable = billTotalPayableFor(currentBillFinalTotal);
         if (enteredPayAmt > maxPayable + 0.005) {
             showToast('Payment amount cannot be more than total pending amount (₹' + maxPayable.toFixed(2) + ').', 'error');
             return;
@@ -11237,7 +11430,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
     }
 
     const billsLedgerMaster = <?php echo json_encode($billsLedgerEntries); ?>;
-    const billsInvoiceMaster = billsLedgerMaster.filter(entry => entry.type === 'invoice');
+    const billsInvoiceMaster = billsLedgerMaster.filter(entry => entry.type === 'invoice' || entry.is_advance);
     let currentBillsFilteredList = billsInvoiceMaster.slice();
 
     function formatInrNum(val) {
@@ -11316,12 +11509,20 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             }
             const payments = Array.isArray(entry.payments) ? entry.payments : [];
             payments.forEach(p => {
-                html += `<div class="text-muted small">Received ${formatInrNum(p.amount)} on ${escapeHtml(p.date_formatted || '')} - ${escapeHtml(p.mode || '')}</div>`;
+                html += `<div class="text-muted small">Received ${formatInrNum(p.amount)} on ${escapeHtml(p.date_formatted || '')} - ${escapeHtml(p.mode || '')}${p.doctor_name ? ' - ' + escapeHtml(p.doctor_name) : ''}</div>`;
+            });
+            const refunds = Array.isArray(entry.refunds) ? entry.refunds : [];
+            refunds.forEach(r => {
+                html += `<div class="text-danger small">Refunded ${formatInrNum(r.amount)} on ${escapeHtml(r.date_formatted || '')} - ${escapeHtml(r.mode || '')}</div>`;
             });
             if (entry.payment_status) {
                 const statusClass = entry.payment_status === 'Paid' ? 'text-success' : (entry.payment_status === 'Partially Paid' ? 'text-warning' : 'text-danger');
                 html += `<div class="small fw-semibold ${statusClass}">${escapeHtml(entry.payment_status)}</div>`;
             }
+        } else if (entry.is_advance) {
+            html += `<div class="text-muted small">Received ${formatInrNum(entry.paid_amount)} on ${escapeHtml(entry.date_formatted || '')} - ${escapeHtml(entry.mode_text || '')}</div>`;
+            if (entry.notes) html += `<div class="text-muted small">${escapeHtml(entry.notes)}</div>`;
+            html += '<div class="small fw-semibold text-success">Advance</div>';
         } else if (entry.mode_text) {
             html += `<div>${escapeHtml(entry.mode_text)}</div>`;
         }
@@ -11472,6 +11673,81 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             });
     }
 
+    function openRefundModal(invoiceId, invoiceNo, paidAmount) {
+        const modal = document.getElementById('refundPaymentModal');
+        if (!modal) return;
+        const paid = parseFloat(paidAmount || 0) || 0;
+        document.getElementById('refundInvoiceId').value = invoiceId;
+        document.getElementById('refundVoucher').innerText = 'Invoice #' + invoiceNo;
+        document.getElementById('refundPaidText').innerText = formatInrNum(paid);
+        const amtIn = document.getElementById('refundAmount');
+        amtIn.max = paid.toFixed(2);
+        amtIn.value = paid.toFixed(2);
+        document.getElementById('refundDate').value = '<?php echo date('Y-m-d'); ?>';
+        document.getElementById('refundMethod').value = 'Cash';
+        document.getElementById('refundReason').value = '';
+        modal.classList.remove('d-none');
+    }
+
+    function closeRefundModal() {
+        const modal = document.getElementById('refundPaymentModal');
+        if (modal) modal.classList.add('d-none');
+    }
+
+    function saveRefundPayment(e) {
+        e.preventDefault();
+        const amt = parseFloat(document.getElementById('refundAmount').value || 0) || 0;
+        const reason = document.getElementById('refundReason').value.trim();
+        if (amt <= 0) {
+            showToast('Please enter a valid refund amount.', 'error');
+            return;
+        }
+        if (!reason) {
+            showToast('Please enter the reason for refund.', 'error');
+            return;
+        }
+        if (!confirm('Refund ' + formatInrNum(amt) + ' to the patient?')) return;
+        const btn = document.getElementById('btnSaveRefund');
+        const orig = btn ? btn.innerText : 'Refund';
+        if (btn) {
+            btn.innerText = 'Saving...';
+            btn.disabled = true;
+        }
+
+        const fd = new FormData();
+        fd.append('action', 'refund_patient_invoice_payment');
+        fd.append('invoice_id', document.getElementById('refundInvoiceId').value);
+        fd.append('amount', amt.toFixed(2));
+        fd.append('refund_date', document.getElementById('refundDate').value);
+        fd.append('refund_method', document.getElementById('refundMethod').value);
+        fd.append('reason', reason);
+
+        fetch(<?php echo json_encode(BASE_URL . '/patients/view?id=' . $id); ?>, {
+                method: 'POST',
+                body: fd
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showToast(data.message, 'success');
+                    setTimeout(() => window.location.reload(), 500);
+                } else {
+                    if (btn) {
+                        btn.innerText = orig;
+                        btn.disabled = false;
+                    }
+                    showToast(data.message || 'Failed to save refund.', 'error');
+                }
+            })
+            .catch(() => {
+                if (btn) {
+                    btn.innerText = orig;
+                    btn.disabled = false;
+                }
+                showToast('Server error while saving refund.', 'error');
+            });
+    }
+
     document.addEventListener('DOMContentLoaded', renderPaymentTabTable);
 
     function toggleAllBillsLedgerRows(masterChk) {
@@ -11516,50 +11792,35 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         frame.style.height = '1200px';
         frame.style.border = '0';
 
-        let cleanedUp = false;
-        const cleanup = () => {
-            if (cleanedUp) return;
-            cleanedUp = true;
-            frame.remove();
-            window.removeEventListener('afterprint', cleanup);
-        };
-
-        frame.onload = () => {
+        showToast('Preparing print...', 'success');
+        frame.onload = async () => {
             try {
                 const printWindow = frame.contentWindow;
-                if (!printWindow) {
+                if (!printWindow || typeof printWindow.buildDocumentPdf !== 'function') {
                     throw new Error('Receipt print frame is unavailable.');
                 }
-                printWindow.addEventListener('afterprint', cleanup, {
-                    once: true
-                });
-                window.addEventListener('afterprint', cleanup, {
-                    once: true
-                });
-                printWindow.focus();
-                printWindow.print();
-                window.setTimeout(cleanup, 60000);
+                const bytes = await printWindow.buildDocumentPdf();
+                LetterheadPdf.printBytes(bytes);
             } catch (error) {
-                cleanup();
                 showToast('Unable to open receipt print dialog.', 'error');
                 console.error(error);
+            } finally {
+                frame.remove();
             }
         };
         frame.onerror = () => {
-            cleanup();
+            frame.remove();
             showToast('Unable to load receipt for printing.', 'error');
         };
         frame.src = <?php echo json_encode(BASE_URL . '/billing/print?id='); ?> + encodeURIComponent(invoiceId);
         document.body.appendChild(frame);
     }
 
-    function triggerPrintAreaHtml(titleText, innerHtml) {
-        const printArea = document.getElementById('billsLedgerPrintArea');
-        if (!printArea) return;
-        if (printArea.parentElement !== document.body) {
-            document.body.appendChild(printArea);
-        }
-        printArea.classList.toggle('print-clinical-notes', titleText === 'Clinical Notes' || titleText === 'Clinical Note');
+    function triggerPrintAreaHtml(titleText, innerHtml, useSummaryLayout) {
+        const printArea = document.createElement('div');
+        const isPatientSummary = useSummaryLayout || titleText === 'Patient Summary';
+        const isClinicalNotes = !isPatientSummary && (titleText === 'Clinical Notes' || titleText === 'Clinical Note');
+        const isBillsReceipts = titleText === 'Bills/Receipts';
         printArea.innerHTML = `
             <div class="patient-print-header border-bottom pb-2 mb-3">
                 <div class="patient-print-heading">
@@ -11579,31 +11840,46 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         printArea.querySelectorAll('table').forEach(table => {
             const headerRow = table.querySelector('thead tr');
             if (!headerRow) return;
-            Array.from(headerRow.cells).forEach((headerCell, columnIndex) => {
-                if (headerCell.textContent.trim().toLowerCase() !== 'files') return;
-                table.querySelectorAll('tr').forEach(row => {
-                    if (row.children[columnIndex]) row.children[columnIndex].remove();
-                });
+            let filesColumn = -1;
+            let headerPos = 0;
+            Array.from(headerRow.cells).forEach(headerCell => {
+                if (headerCell.textContent.trim().toLowerCase() === 'files') filesColumn = headerPos;
+                headerPos += headerCell.colSpan || 1;
+            });
+            if (filesColumn < 0) return;
+            table.querySelectorAll('tr').forEach(row => {
+                let pos = 0;
+                for (const cell of Array.from(row.cells)) {
+                    const span = cell.colSpan || 1;
+                    if (filesColumn >= pos && filesColumn < pos + span) {
+                        if (span > 1) cell.colSpan = span - 1;
+                        else cell.remove();
+                        break;
+                    }
+                    pos += span;
+                }
             });
         });
-        document.body.classList.add('printing-bills-ledger');
-        const cleanup = () => {
-            document.body.classList.remove('printing-bills-ledger');
-            printArea.classList.remove('print-clinical-notes');
-            window.removeEventListener('afterprint', cleanup);
-        };
-        window.addEventListener('afterprint', cleanup);
-        window.print();
-        setTimeout(cleanup, 1000);
+        LetterheadPdf.print(printArea, {
+            mode: 'document',
+            printCss: 'body.printing-bills-ledger #billsLedgerPrintArea',
+            pageClass: isClinicalNotes ? 'print-clinical-notes' : (isBillsReceipts ? 'print-bills-receipts' : (isPatientSummary ? 'print-patient-summary' : ''))
+        });
+    }
+
+    function buildSummarySectionHtml(sec) {
+        const clone = sec.cloneNode(true);
+        clone.removeAttribute('id');
+        clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+        clone.querySelectorAll('.d-none').forEach(el => el.classList.remove('d-none'));
+        clone.querySelectorAll('.no-print, .cn-saved-print-btn, .cn-saved-collapse-btn, .operatory-row-actions, .pkg-sitting-note-actions, .dropdown').forEach(el => el.remove());
+        return `<div class="patient-summary-section mb-4">${clone.outerHTML}</div>`;
     }
 
     function printPatientSection(sectionId, sectionTitle) {
         const sec = document.getElementById(sectionId);
         if (!sec) return;
-        const clone = sec.cloneNode(true);
-        clone.querySelectorAll('.d-none').forEach(el => el.classList.remove('d-none'));
-        clone.querySelectorAll('.no-print, .cn-saved-print-btn, .cn-saved-collapse-btn, .operatory-row-actions, .pkg-sitting-note-actions, .dropdown').forEach(el => el.remove());
-        triggerPrintAreaHtml(sectionTitle || 'Patient Record', clone.outerHTML);
+        triggerPrintAreaHtml(sectionTitle || 'Patient Record', buildSummarySectionHtml(sec), true);
     }
 
     function printPatientSummary() {
@@ -11619,12 +11895,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         sectionIds.forEach(id => {
             const sec = document.getElementById(id);
             if (!sec) return;
-            const clone = sec.cloneNode(true);
-            clone.removeAttribute('id');
-            clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
-            clone.querySelectorAll('.d-none').forEach(el => el.classList.remove('d-none'));
-            clone.querySelectorAll('.no-print, .cn-saved-print-btn, .cn-saved-collapse-btn, .operatory-row-actions, .pkg-sitting-note-actions, .dropdown').forEach(el => el.remove());
-            html += `<div class="patient-summary-section mb-4">${clone.outerHTML}</div>`;
+            html += buildSummarySectionHtml(sec);
         });
         if (html === '') {
             showToast('No records available to print.', 'error');
@@ -11647,7 +11918,15 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
         tbody.appendChild(row.cloneNode(true));
         cloneTable.appendChild(tbody);
         cloneTable.querySelectorAll('.no-print, .operatory-row-actions, .dropdown').forEach(el => el.remove());
-        triggerPrintAreaHtml('Clinical Note', cloneTable.outerHTML);
+        const section = document.getElementById('savedClinicalNotesSection');
+        const heading = section ? section.querySelector('.emr-sub-heading') : null;
+        let headingHtml = '';
+        if (heading) {
+            const headingClone = heading.cloneNode(true);
+            headingClone.querySelectorAll('.cn-saved-print-btn, .cn-saved-collapse-btn').forEach(el => el.remove());
+            headingHtml = headingClone.outerHTML;
+        }
+        triggerPrintAreaHtml('Clinical Note', `<div class="patient-summary-section mb-4"><div class="cn-saved-visit-wrap">${headingHtml}${cloneTable.outerHTML}</div></div>`, true);
     }
 
     function printBillsReceiptsLedger() {
@@ -11704,6 +11983,18 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             </table>
         `;
         triggerPrintAreaHtml('Bills/Receipts', tableHtml);
+    }
+
+    function printPaymentTab() {
+        if (billsInvoiceMaster.length === 0) {
+            showToast('No bills or receipts to print.', 'error');
+            return;
+        }
+        const table = document.querySelector('#paymentTabTableWrap table');
+        if (!table) return;
+        const clone = table.cloneNode(true);
+        clone.querySelectorAll('th[style]').forEach(th => th.removeAttribute('style'));
+        triggerPrintAreaHtml('Bills/Receipts', clone.outerHTML);
     }
 
     let currentPatientLedgerRows = [];
@@ -11783,6 +12074,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
             if (toDate && entry.raw_date > toDate) return false;
             if (typeFilter === 'Invoice' && entry.type !== 'invoice') return false;
             if (typeFilter === 'Receipt' && entry.type !== 'receipt') return false;
+            if (typeFilter === 'Refund' && entry.type !== 'refund') return false;
             return true;
         });
 
@@ -11799,7 +12091,7 @@ $invModalPatientHeading = trim($patient['name']) . ($invPatientCodeStr !== '' ? 
                 debitSum += debitVal;
                 creditSum += creditVal;
 
-                const vType = entry.type === 'invoice' ? 'Invoice' : 'Receipt';
+                const vType = entry.type === 'invoice' ? 'Invoice' : (entry.type === 'refund' ? 'Refund' : 'Receipt');
                 const vNo = entry.voucher_no || (entry.voucher || '');
                 const partText = entry.particular || '';
 

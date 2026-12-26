@@ -3,6 +3,29 @@
 require_once __DIR__ . '/../../config/db.php';
 check_auth();
 
+function calendar_log_snapshot($conn, $aptId)
+{
+    $res = mysqli_query($conn, "SELECT a.id, a.patient_id, p.name AS patient_name, a.doctor_id, a.appointment_date, a.start_time, a.end_time,
+                                       a.purpose, a.status, a.chair_no, a.notes
+                                FROM appointments a LEFT JOIN patients p ON p.id = a.patient_id
+                                WHERE a.id = " . intval($aptId) . " LIMIT 1");
+    return ($res && ($row = mysqli_fetch_assoc($res))) ? $row : null;
+}
+
+function calendar_log_when($apt)
+{
+    return date('d M Y', strtotime($apt['appointment_date'])) . ' ' . date('h:i A', strtotime($apt['start_time']));
+}
+
+function calendar_log($action, $description, $apt, array $opts = [])
+{
+    log_activity($action, 'Calendar', $description, $opts + [
+        'record_id' => $apt['id'] ?? null,
+        'patient_id' => $apt['patient_id'] ?? null,
+        'action_key' => $_POST['action'] ?? null,
+    ]);
+}
+
 if (isset($_POST['ajax_save_note']) && isset($_POST['appointment_id'])) {
     header('Content-Type: application/json');
     $aptId = intval($_POST['appointment_id']);
@@ -17,6 +40,12 @@ if (isset($_POST['ajax_save_note']) && isset($_POST['appointment_id'])) {
         $combined = $existingNote !== '' ? ($existingNote . "\n" . $stampedNote) : $stampedNote;
         $noteEsc = clean_input($conn, $combined);
         if (mysqli_query($conn, "UPDATE appointments SET notes = '$noteEsc' WHERE id = $aptId")) {
+            $apt = calendar_log_snapshot($conn, $aptId);
+            calendar_log('update', 'Added note to appointment of ' . ($apt['patient_name'] ?? 'patient') . ': ' . $newNote, $apt ?? ['id' => $aptId], [
+                'action_key' => 'ajax_save_note',
+                'old_data' => ['notes' => $existingNote],
+                'new_data' => ['notes' => $combined],
+            ]);
             echo json_encode(['status' => 'success', 'message' => 'Note added!']);
         } else {
             echo json_encode(['status' => 'error', 'message' => 'Unable to save note.']);
@@ -43,7 +72,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                     exit();
                 }
             }
-            mysqli_query($conn, "DELETE FROM appointments WHERE id = $delId");
+            $oldApt = calendar_log_snapshot($conn, $delId);
+            if (mysqli_query($conn, "DELETE FROM appointments WHERE id = $delId") && $oldApt) {
+                calendar_log('delete', 'Deleted appointment of ' . ($oldApt['patient_name'] ?? 'patient') . ' (' . calendar_log_when($oldApt) . ')', $oldApt, ['old_data' => $oldApt]);
+            }
             set_flash('success', "Appointment deleted successfully!");
         }
         header("Location: " . BASE_URL . "/calendar?date=" . clean_input($conn, $_POST['appointment_date'] ?? date('Y-m-d')));
@@ -91,6 +123,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
         $visitDurations = $_POST['series_visit_durations'] ?? [];
         $visitNotes = $_POST['series_visit_notes'] ?? [];
 
+        $seriesSlots = [];
+        if (!empty($visitDates) && is_array($visitDates)) {
+            foreach ($visitDates as $vIdx => $vDate) {
+                if (empty($vDate)) continue;
+                $vStart = date('H:i:s', strtotime($visitTimes[$vIdx] ?? $start_time));
+                $vDur = intval(filter_var($visitDurations[$vIdx] ?? '30 min', FILTER_SANITIZE_NUMBER_INT)) ?: 30;
+                $seriesSlots[] = [$vDate, $vStart, date('H:i:s', strtotime("+$vDur minutes", strtotime($vStart)))];
+            }
+        } else {
+            $seriesSlots[] = [$start_date, $start_time, date('H:i:s', strtotime("+45 minutes", strtotime($start_time)))];
+        }
+        foreach ($seriesSlots as [$sDate, $sStart, $sEnd]) {
+            $unavail = find_doctor_unavailability($conn, $doctor_id, $sDate, $sStart, $sEnd);
+            if ($unavail) {
+                set_flash('error', doctor_unavailability_message($conn, $doctor_id, $unavail));
+                header("Location: " . BASE_URL . "/calendar?date=" . $sDate);
+                exit();
+            }
+        }
+
         $bookedVisits = 0;
         if (!empty($visitDates) && is_array($visitDates) && $patient_id > 0) {
             foreach ($visitDates as $vIdx => $vDate) {
@@ -134,6 +186,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
         $times = $_POST['group_patient_times'] ?? [];
         $notes = $_POST['group_patient_notes'] ?? [];
 
+        if (is_array($patient_ids)) {
+            foreach ($patient_ids as $idx => $pId) {
+                if (intval($pId) <= 0) continue;
+                $gStart = date('H:i:s', strtotime($times[$idx] ?? '18:00'));
+                $gEnd = date('H:i:s', strtotime("+$duration_min minutes", strtotime($gStart)));
+                $unavail = find_doctor_unavailability($conn, $doctor_id, $group_date, $gStart, $gEnd);
+                if ($unavail) {
+                    set_flash('error', doctor_unavailability_message($conn, $doctor_id, $unavail));
+                    header("Location: " . BASE_URL . "/calendar?date=" . $group_date);
+                    exit();
+                }
+            }
+        }
+
         $bookedCount = 0;
         if (is_array($patient_ids)) {
             foreach ($patient_ids as $idx => $pId) {
@@ -157,6 +223,106 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
             header("Location: " . BASE_URL . "/calendar?date=" . $group_date);
             exit();
         }
+    } elseif ($apt_mode === 'calendar_note') {
+        ensure_calendar_notes_table($conn);
+        $note_date = clean_input($conn, $_POST['cal_note_date'] ?? '');
+        $title = clean_input($conn, trim($_POST['cal_note_title'] ?? ''));
+        $notes = clean_input($conn, trim($_POST['cal_note_notes'] ?? ''));
+        $redirectUrl = BASE_URL . "/calendar?view=" . urlencode($_POST['redirect_view'] ?? 'week') . "&date=" . ($note_date ?: date('Y-m-d'));
+
+        if ($title === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $note_date)) {
+            set_flash('error', "Date and Text to show are required.");
+        } elseif (!has_task_access('entry')) {
+            set_flash('danger', "You do not have permission to add to the calendar!");
+        } else {
+            $createdBy = intval($_SESSION['user_id'] ?? 0) ?: 'NULL';
+            if (mysqli_query($conn, "INSERT INTO calendar_notes (note_date, title, notes, created_by) VALUES ('$note_date', '$title', '$notes', $createdBy)")) {
+                log_activity('create', 'Calendar', "Added calendar note '$title' (" . date('d M Y', strtotime($note_date)) . ")", ['record_id' => mysqli_insert_id($conn)]);
+                set_flash('success', "Added to calendar successfully!");
+            } else {
+                set_flash('error', "Unable to save. Please try again.");
+            }
+        }
+        header("Location: " . $redirectUrl);
+        exit();
+    } elseif ($apt_mode === 'recurring_task') {
+        ensure_recurring_tasks_table($conn);
+        $task_name = clean_input($conn, trim($_POST['rtask_name'] ?? ''));
+        $project_id = intval($_POST['rtask_project_id'] ?? 0) ?: 'NULL';
+        $assigned_to = intval($_POST['rtask_assigned_to'] ?? 0) ?: 'NULL';
+        $patient_id = intval($_POST['rtask_patient_id'] ?? 0);
+        $pIdSql = ($patient_id > 0) ? $patient_id : 'NULL';
+        $frequency = $_POST['rtask_frequency'] ?? 'Weekly';
+        if (!in_array($frequency, ['Daily', 'Weekly', 'Monthly'], true)) $frequency = 'Weekly';
+        $day_of_week = intval($_POST['rtask_day_of_week'] ?? 1);
+        if ($day_of_week < 0 || $day_of_week > 6) $day_of_week = 1;
+        $start_date = clean_input($conn, $_POST['rtask_start_date'] ?? '');
+        $end_date = clean_input($conn, $_POST['rtask_end_date'] ?? '');
+        $start_time = clean_input($conn, $_POST['rtask_start_time'] ?? '') ?: '09:00';
+        $end_time = clean_input($conn, $_POST['rtask_end_time'] ?? '');
+        if ($end_time === '' || $end_time <= $start_time) {
+            $end_time = date('H:i', strtotime($start_time) + 3600);
+            if ($end_time <= $start_time) $end_time = '23:59';
+        }
+        $due_same_day = isset($_POST['rtask_due_same_day']) ? 1 : 0;
+        $due_after_days = (!$due_same_day && ($_POST['rtask_due_after_days'] ?? '') !== '') ? max(0, intval($_POST['rtask_due_after_days'])) : null;
+        $disallow_appointments = isset($_POST['rtask_disallow_appointments']) ? 1 : 0;
+        $notes = clean_input($conn, trim($_POST['rtask_notes'] ?? ''));
+        $redirectUrl = BASE_URL . "/calendar?view=" . urlencode($_POST['redirect_view'] ?? 'week') . "&date=" . ($start_date ?: date('Y-m-d'));
+
+        $validDates = preg_match('/^\d{4}-\d{2}-\d{2}$/', $start_date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_date);
+        $dates = $validDates ? recurring_task_dates($frequency, $start_date, $end_date, $frequency === 'Weekly' ? $day_of_week : null) : [];
+
+        if ($task_name === '' || !$validDates) {
+            set_flash('error', "Recurring Task Name, Start date and End date are required.");
+        } elseif (!has_task_access('entry')) {
+            set_flash('danger', "You do not have permission to add tasks!");
+        } elseif ($end_date < $start_date) {
+            set_flash('error', "End date must be on or after Start date.");
+        } elseif ((new DateTime($start_date))->diff(new DateTime($end_date))->days > 731) {
+            set_flash('error', "Recurring tasks can span at most 2 years.");
+        } elseif (empty($dates)) {
+            set_flash('error', "No task dates fall between the selected Start and End dates.");
+        } else {
+            $createdBy = intval($_SESSION['user_id'] ?? 0) ?: 'NULL';
+            $dowSql = $frequency === 'Weekly' ? $day_of_week : 'NULL';
+            $dueAfterSql = $due_after_days === null ? 'NULL' : $due_after_days;
+            mysqli_begin_transaction($conn);
+            $ok = mysqli_query($conn, "INSERT INTO recurring_tasks (task_name, project_id, assigned_to_user_id, patient_id, frequency, day_of_week, start_date, end_date, start_time, end_time, due_same_day, due_after_days, disallow_appointments, notes, created_by)
+                                       VALUES ('$task_name', $project_id, $assigned_to, $pIdSql, '$frequency', $dowSql, '$start_date', '$end_date', '$start_time', '$end_time', $due_same_day, $dueAfterSql, $disallow_appointments, '$notes', $createdBy)");
+            $recurringId = $ok ? mysqli_insert_id($conn) : 0;
+            if ($ok) {
+                $rows = [];
+                foreach ($dates as $d) {
+                    if ($due_same_day) {
+                        $dueSql = "'$d'";
+                    } elseif ($due_after_days !== null) {
+                        $dueSql = "'" . date('Y-m-d', strtotime("$d +$due_after_days days")) . "'";
+                    } else {
+                        $dueSql = 'NULL';
+                    }
+                    $rows[] = "('$task_name', $project_id, $assigned_to, $pIdSql, '$d', '$start_time', '$end_time', 0, $disallow_appointments, $dueSql, NULL, 'New', '$notes', $recurringId)";
+                }
+                foreach (array_chunk($rows, 200) as $chunk) {
+                    if (!mysqli_query($conn, "INSERT INTO clinic_tasks (task_name, project_id, assigned_to_user_id, patient_id, task_date, start_time, end_time, is_all_day, disallow_appointments, due_date, due_time, status, notes, recurring_task_id) VALUES " . implode(', ', $chunk))) {
+                        $ok = false;
+                        break;
+                    }
+                }
+            }
+            if ($ok) {
+                mysqli_commit($conn);
+                $count = count($dates);
+                log_activity('create', 'Calendar', "Created recurring task '$task_name' ($frequency, $count tasks from " . date('d M Y', strtotime($dates[0])) . " to " . date('d M Y', strtotime(end($dates))) . ")", ['record_id' => $recurringId, 'patient_id' => $patient_id ?: null]);
+                set_flash('success', "Recurring task '$task_name' saved. $count tasks created.");
+                $redirectUrl = BASE_URL . "/calendar?view=" . urlencode($_POST['redirect_view'] ?? 'week') . "&date=" . $dates[0];
+            } else {
+                mysqli_rollback($conn);
+                set_flash('error', "Unable to save recurring task. Please try again.");
+            }
+        }
+        header("Location: " . $redirectUrl);
+        exit();
     } elseif ($apt_mode === 'task') {
         $task_name = clean_input($conn, $_POST['task_name'] ?? '');
         $project_id = intval($_POST['task_project_id'] ?? 0) ?: 'NULL';
@@ -164,14 +330,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
         $patient_search = clean_input($conn, $_POST['task_patient_search'] ?? '');
         $patient_id = intval($_POST['task_patient_id'] ?? 0);
         $task_date = clean_input($conn, $_POST['task_date'] ?? date('Y-m-d'));
-        $start_time = clean_input($conn, $_POST['task_start_time'] ?? '18:01');
-        $end_time = clean_input($conn, $_POST['task_end_time'] ?? '19:01');
+        $start_time = clean_input($conn, $_POST['task_start_time'] ?? '') ?: '09:00';
+        $end_time = clean_input($conn, $_POST['task_end_time'] ?? '');
         $is_all_day = isset($_POST['task_is_all_day']) ? 1 : 0;
         $disallow_appointments = isset($_POST['task_disallow_appointments']) ? 1 : 0;
         $due_date = !empty($_POST['task_due_date']) ? "'" . clean_input($conn, $_POST['task_due_date']) . "'" : 'NULL';
         $due_time = !empty($_POST['task_due_time']) ? "'" . clean_input($conn, $_POST['task_due_time']) . "'" : 'NULL';
         $status = clean_input($conn, $_POST['task_status'] ?? 'New');
+        if (!in_array($status, ['New', 'In Progress', 'Done', 'Cancel'], true)) $status = 'New';
         $notes = clean_input($conn, $_POST['task_notes'] ?? '');
+
+        if ($is_all_day) {
+            $start_time = '00:00';
+            $end_time = '23:59';
+        } elseif ($end_time === '' || $end_time <= $start_time) {
+            $end_time = date('H:i', strtotime($start_time) + 3600);
+            if ($end_time <= $start_time) $end_time = '23:59';
+        }
+
+        if (empty($task_name) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $task_date)) {
+            set_flash('error', "Task Name and Date are required.");
+            header("Location: " . BASE_URL . "/calendar?date=" . date('Y-m-d'));
+            exit();
+        }
 
         if ($patient_id <= 0 && !empty($patient_search)) {
             $findP = mysqli_query($conn, "SELECT id FROM patients WHERE name LIKE '%$patient_search%' OR phone LIKE '%$patient_search%' LIMIT 1");
@@ -181,14 +362,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
         }
         $pIdSql = ($patient_id > 0) ? $patient_id : 'NULL';
 
+        $editTaskId = intval($_POST['edit_task_id'] ?? 0);
+        if ($editTaskId > 0) {
+            $redirectUrl = BASE_URL . "/calendar?view=" . urlencode($_POST['redirect_view'] ?? 'week') . "&date=" . $task_date;
+            $oldRes = mysqli_query($conn, "SELECT * FROM clinic_tasks WHERE id = $editTaskId LIMIT 1");
+            $oldTask = $oldRes ? mysqli_fetch_assoc($oldRes) : null;
+            if (!$oldTask) {
+                set_flash('error', "Task not found.");
+            } elseif (!has_task_access('edit')) {
+                set_flash('danger', "You do not have permission to update this task!");
+            } elseif (mysqli_query($conn, "UPDATE clinic_tasks SET task_name = '$task_name', project_id = $project_id, assigned_to_user_id = $assigned_to, patient_id = $pIdSql,
+                                            task_date = '$task_date', start_time = '$start_time', end_time = '$end_time', is_all_day = $is_all_day, disallow_appointments = $disallow_appointments,
+                                            due_date = $due_date, due_time = $due_time, status = '$status', notes = '$notes' WHERE id = $editTaskId")) {
+                log_activity('update', 'Calendar', "Updated task '$task_name' (" . date('d M Y', strtotime($task_date)) . ")", ['record_id' => $editTaskId, 'patient_id' => $patient_id ?: null, 'old_data' => $oldTask]);
+                set_flash('success', "Task '$task_name' updated successfully!");
+            } else {
+                set_flash('error', "Unable to update task. Please try again.");
+            }
+            header("Location: " . $redirectUrl);
+            exit();
+        }
+
+        if (!has_task_access('entry')) {
+            set_flash('danger', "You do not have permission to add tasks!");
+            header("Location: " . BASE_URL . "/calendar?view=" . urlencode($_POST['redirect_view'] ?? 'week') . "&date=" . $task_date);
+            exit();
+        }
+
         if (!empty($task_name)) {
             $insTask = mysqli_query($conn, "INSERT INTO clinic_tasks (task_name, project_id, assigned_to_user_id, patient_id, task_date, start_time, end_time, is_all_day, disallow_appointments, due_date, due_time, status, notes) 
                                            VALUES ('$task_name', $project_id, $assigned_to, $pIdSql, '$task_date', '$start_time', '$end_time', $is_all_day, $disallow_appointments, $due_date, $due_time, '$status', '$notes')");
             if ($insTask) {
+                log_activity('create', 'Calendar', "Created task '$task_name' (" . date('d M Y', strtotime($task_date)) . ")", ['record_id' => mysqli_insert_id($conn), 'patient_id' => $patient_id ?: null]);
                 set_flash('success', "Task '$task_name' created successfully!");
-                header("Location: " . BASE_URL . "/calendar?date=" . $task_date);
-                exit();
+            } else {
+                set_flash('error', "Unable to save task. Please try again.");
             }
+            header("Location: " . BASE_URL . "/calendar?view=" . urlencode($_POST['redirect_view'] ?? 'week') . "&date=" . $task_date);
+            exit();
         }
     } else {
         $doctor_id = intval($_POST['doctor_id'] ?? 0);
@@ -266,6 +477,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                 }
             }
 
+            $unavail = find_doctor_unavailability($conn, $doctor_id, $appointment_date, $start_time, $end_time);
+            if ($unavail) {
+                set_flash('error', doctor_unavailability_message($conn, $doctor_id, $unavail));
+                header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date);
+                exit();
+            }
+
             // Check for duplicate / slot collision on same date, doctor/operatory and overlapping time
             $overlapCheckQuery = "SELECT a.id, a.start_time, a.end_time, p.name as patient_name 
                                   FROM appointments a 
@@ -300,6 +518,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                     }
                 }
 
+                $oldApt = calendar_log_snapshot($conn, $editAptId);
                 $upd = mysqli_query($conn, "UPDATE appointments 
                                             SET patient_id = $patient_id, 
                                                 doctor_id = $doctor_id, 
@@ -311,6 +530,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                                                 notes = '$notes' 
                                             WHERE id = $editAptId");
                 if ($upd) {
+                    $newApt = calendar_log_snapshot($conn, $editAptId);
+                    if ($newApt) {
+                        $desc = 'Updated appointment of ' . ($newApt['patient_name'] ?? 'patient');
+                        if ($oldApt && calendar_log_when($oldApt) !== calendar_log_when($newApt)) {
+                            $desc = 'Rescheduled appointment of ' . ($newApt['patient_name'] ?? 'patient') . ': ' . calendar_log_when($oldApt) . ' → ' . calendar_log_when($newApt);
+                        }
+                        calendar_log('update', $desc, $newApt, ['old_data' => $oldApt, 'new_data' => $newApt]);
+                    }
                     set_flash('success', "Appointment updated successfully!");
                     header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date . "&new_apt_id=" . $editAptId . "&is_rescheduled=1");
                     exit();
@@ -327,6 +554,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && in_array
                                             VALUES ($patient_id, $doctor_id, '$appointment_date', '$start_time', '$end_time', '$purpose', 'Scheduled', $chair_no, '$notes')");
                 if ($ins) {
                     $newAptId = mysqli_insert_id($conn);
+                    $newApt = calendar_log_snapshot($conn, $newAptId);
+                    if ($newApt) {
+                        calendar_log('create', 'Booked appointment for ' . ($newApt['patient_name'] ?? 'patient') . ' on ' . calendar_log_when($newApt), $newApt, ['new_data' => $newApt]);
+                    }
                     set_flash('success', "Appointment booked successfully!");
                     header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date . "&new_apt_id=" . $newAptId);
                     exit();
@@ -354,6 +585,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         echo json_encode([
             'conflict' => true,
             'message' => 'Cannot book appointment in past time! Please select current or future time.'
+        ]);
+        exit();
+    }
+
+    $unavail = find_doctor_unavailability($conn, $checkDoc, $checkDate, $checkStart, $checkEnd);
+    if ($unavail) {
+        echo json_encode([
+            'conflict' => true,
+            'message' => doctor_unavailability_message($conn, $checkDoc, $unavail)
         ]);
         exit();
     }
@@ -409,7 +649,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             }
         }
 
-        mysqli_query($conn, "UPDATE appointments SET status = '$newStatus' WHERE id = $aptId");
+        $oldApt = calendar_log_snapshot($conn, $aptId);
+        if (mysqli_query($conn, "UPDATE appointments SET status = '$newStatus' WHERE id = $aptId") && $oldApt) {
+            calendar_log('update', 'Status of ' . ($oldApt['patient_name'] ?? 'patient') . ' (' . calendar_log_when($oldApt) . '): ' . $oldApt['status'] . ' → ' . $newStatus, $oldApt, [
+                'old_data' => ['status' => $oldApt['status']],
+                'new_data' => ['status' => $newStatus],
+            ]);
+        }
         if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
             header('Content-Type: application/json');
             echo json_encode(['status' => 'success', 'new_status' => $newStatus]);
@@ -419,6 +665,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         header("Location: " . BASE_URL . "/calendar?date=" . clean_input($conn, $_POST['redirect_date'] ?? date('Y-m-d')));
         exit();
     }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['update_task_status', 'delete_task'], true)) {
+    $taskId = intval($_POST['task_id'] ?? 0);
+    $redirect = BASE_URL . "/calendar?view=" . urlencode($_POST['redirect_view'] ?? 'week') . "&date=" . urlencode($_POST['redirect_date'] ?? date('Y-m-d'));
+    $tRes = $taskId > 0 ? mysqli_query($conn, "SELECT id, task_name, status, patient_id FROM clinic_tasks WHERE id = $taskId LIMIT 1") : false;
+    $task = $tRes ? mysqli_fetch_assoc($tRes) : null;
+    if (!$task) {
+        set_flash('error', "Task not found.");
+    } elseif ($_POST['action'] === 'delete_task') {
+        if (!has_task_access('edit')) {
+            set_flash('danger', "You do not have permission to delete this task!");
+        } elseif (mysqli_query($conn, "DELETE FROM clinic_tasks WHERE id = $taskId")) {
+            log_activity('delete', 'Calendar', "Deleted task '{$task['task_name']}'", ['record_id' => $taskId, 'patient_id' => $task['patient_id'], 'old_data' => $task]);
+            set_flash('success', "Task deleted successfully!");
+        }
+    } else {
+        $newStatus = $_POST['task_status'] ?? '';
+        if (!has_task_access('edit')) {
+            set_flash('danger', "You do not have permission to update this task!");
+        } elseif (in_array($newStatus, ['New', 'In Progress', 'Done', 'Cancel'], true)
+            && mysqli_query($conn, "UPDATE clinic_tasks SET status = '$newStatus' WHERE id = $taskId")) {
+            log_activity('update', 'Calendar', "Task '{$task['task_name']}' status: {$task['status']} → $newStatus", ['record_id' => $taskId, 'patient_id' => $task['patient_id'], 'old_data' => ['status' => $task['status']], 'new_data' => ['status' => $newStatus]]);
+            set_flash('success', "Task status updated to $newStatus!");
+        }
+    }
+    header("Location: " . $redirect);
+    exit();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete_calendar_note') {
+    ensure_calendar_notes_table($conn);
+    $noteId = intval($_POST['note_id'] ?? 0);
+    $nRes = $noteId > 0 ? mysqli_query($conn, "SELECT * FROM calendar_notes WHERE id = $noteId LIMIT 1") : false;
+    $note = $nRes ? mysqli_fetch_assoc($nRes) : null;
+    if (!$note) {
+        set_flash('error', "Calendar note not found.");
+    } elseif (!has_task_access('edit')) {
+        set_flash('danger', "You do not have permission to delete this calendar note!");
+    } elseif (mysqli_query($conn, "DELETE FROM calendar_notes WHERE id = $noteId")) {
+        log_activity('delete', 'Calendar', "Deleted calendar note '{$note['title']}'", ['record_id' => $noteId, 'old_data' => $note]);
+        set_flash('success', "Calendar note deleted successfully!");
+    }
+    header("Location: " . BASE_URL . "/calendar?view=" . urlencode($_POST['redirect_view'] ?? 'week') . "&date=" . urlencode($_POST['redirect_date'] ?? date('Y-m-d')));
+    exit();
 }
 
 // Now include header to output layout & HTML after all redirect logic
@@ -431,6 +722,7 @@ $timestamp = strtotime($selectedDate);
 
 // Fetch Doctors from doctors table (never static / users-table names)
 $doctors = get_active_doctors($conn);
+$canAddUnavailability = has_admin_module_access('team', 'entry');
 
 // Fetch Treatments with category and duration
 $treatmentsList = [];
@@ -496,6 +788,14 @@ $projRes = mysqli_query($conn, "SELECT id, name FROM projects WHERE status = 'Ac
 if ($projRes) {
     while ($pr = mysqli_fetch_assoc($projRes)) {
         $allProjects[] = $pr;
+    }
+}
+
+$quickAddTasks = [];
+$tmRes = mysqli_query($conn, "SELECT name FROM task_masters WHERE is_active = 1 AND status = 'Active' ORDER BY name ASC");
+if ($tmRes) {
+    while ($tm = mysqli_fetch_assoc($tmRes)) {
+        $quickAddTasks[] = $tm['name'];
     }
 }
 
@@ -706,6 +1006,61 @@ if ($appRes) {
     }
 }
 
+$tasksByDate = [];
+$taskVisibilitySql = has_task_access('view') ? '' : " AND (t.disallow_appointments = 1 OR t.assigned_to_user_id = " . intval($_SESSION['user_id'] ?? 0) . ")";
+$taskRes = mysqli_query($conn, "SELECT t.*, p.name AS patient_name, u.name AS assigned_to_name, pr.name AS project_name
+                                FROM clinic_tasks t
+                                LEFT JOIN patients p ON t.patient_id = p.id
+                                LEFT JOIN users u ON t.assigned_to_user_id = u.id
+                                LEFT JOIN projects pr ON t.project_id = pr.id
+                                WHERE t.task_date BETWEEN '$startDateStr' AND '$endDateStr'$taskVisibilitySql
+                                ORDER BY t.task_date ASC, t.is_all_day DESC, t.start_time ASC");
+if ($taskRes) {
+    while ($task = mysqli_fetch_assoc($taskRes)) {
+        $tasksByDate[$task['task_date']][] = $task;
+    }
+}
+
+ensure_calendar_notes_table($conn);
+$calendarNotesByDate = [];
+$cnRes = mysqli_query($conn, "SELECT id, note_date, title, notes FROM calendar_notes WHERE note_date BETWEEN '$startDateStr' AND '$endDateStr' ORDER BY note_date ASC, id ASC");
+if ($cnRes) {
+    while ($cn = mysqli_fetch_assoc($cnRes)) {
+        $calendarNotesByDate[$cn['note_date']][] = $cn;
+    }
+}
+
+function renderCalendarNotePill($note) {
+    $tooltip = $note['title'] . (trim($note['notes'] ?? '') !== '' ? "\n" . $note['notes'] : '');
+    return '<a href="javascript:void(0);" class="cal-task-pill cal-note-pill" title="' . htmlspecialchars($tooltip) . '" onclick="event.stopPropagation(); deleteCalendarNote(' . intval($note['id']) . ', ' . htmlspecialchars(json_encode($note['title']), ENT_QUOTES, 'UTF-8') . ');"><i class="fa-regular fa-calendar me-1"></i>' . htmlspecialchars($note['title']) . '</a>';
+}
+
+function getTaskBlockClass($status) {
+    return 'cal-task-block task-status-' . strtolower(str_replace(' ', '-', $status ?: 'New'));
+}
+
+function getTaskTimeLabel($task) {
+    return !empty($task['is_all_day']) ? 'All Day' : date('h:i A', strtotime($task['start_time'])) . ' - ' . date('h:i A', strtotime($task['end_time']));
+}
+
+function renderTaskTimeBlock($task) {
+    $json = htmlspecialchars(json_encode($task), ENT_QUOTES, 'UTF-8');
+    $style = getCalendarSlotStyle($task['start_time'], $task['end_time']);
+    $html = '<div class="cal-appointment-block ' . getTaskBlockClass($task['status']) . '" style="' . $style . '" title="Task: ' . htmlspecialchars($task['task_name']) . '" onclick="event.stopPropagation(); openTaskDetails(' . $json . ');">';
+    $html .= '<div class="fw-bold text-truncate"><i class="fa-solid fa-list-check me-1"></i>' . htmlspecialchars($task['task_name']) . '</div>';
+    $html .= '<div class="small text-truncate">' . getTaskTimeLabel($task) . ' • ' . htmlspecialchars($task['status']) . '</div>';
+    if (!empty($task['assigned_to_name'])) {
+        $html .= '<div class="small text-truncate"><i class="fa-regular fa-user me-1"></i>' . htmlspecialchars($task['assigned_to_name']) . '</div>';
+    }
+    return $html . '</div>';
+}
+
+function renderTaskPill($task, $withTime = true) {
+    $json = htmlspecialchars(json_encode($task), ENT_QUOTES, 'UTF-8');
+    $label = ($withTime && empty($task['is_all_day']) ? date('h:i A', strtotime($task['start_time'])) . ' ' : '') . $task['task_name'];
+    return '<a href="javascript:void(0);" class="cal-task-pill ' . getTaskBlockClass($task['status']) . '" title="Task: ' . htmlspecialchars($task['task_name']) . ' (' . getTaskTimeLabel($task) . ')" onclick="event.stopPropagation(); openTaskDetails(' . $json . ');"><i class="fa-solid fa-list-check me-1"></i>' . htmlspecialchars($label) . '</a>';
+}
+
 // ALWAYS fetch Today's appointments independently so the right panel always reflects real-time Today data
 $todayDateActual = date('Y-m-d');
 $todayQuery = "SELECT a.*, p.name as patient_name, p.phone as patient_phone, p.patient_code, p.gender, p.age,
@@ -810,6 +1165,10 @@ foreach ($todayAppointmentsList as $item) {
                         <div class="cal-day-number <?php echo $day['is_today'] ? 'current-active-day' : ''; ?>">
                             <?php echo $day['day_num']; ?>
                         </div>
+                        <?php foreach ($calendarNotesByDate[$day['date']] ?? [] as $calNote) echo renderCalendarNotePill($calNote); ?>
+                        <?php foreach ($tasksByDate[$day['date']] ?? [] as $task): ?>
+                            <?php if (!empty($task['is_all_day'])) echo renderTaskPill($task, false); ?>
+                        <?php endforeach; ?>
                     </div>
                 <?php endforeach; ?>
             </div>
@@ -865,6 +1224,9 @@ foreach ($todayAppointmentsList as $item) {
                                 </div>
                             <?php endforeach; ?>
                         <?php endif; ?>
+                        <?php foreach ($tasksByDate[$day['date']] ?? [] as $task): ?>
+                            <?php if (empty($task['is_all_day'])) echo renderTaskTimeBlock($task); ?>
+                        <?php endforeach; ?>
                     </div>
                 <?php endforeach; ?>
             </div>
@@ -876,6 +1238,10 @@ foreach ($todayAppointmentsList as $item) {
                 <?php if ($selectedDate === date('Y-m-d')): ?>
                     <span class="badge bg-primary ms-2">Today</span>
                 <?php endif; ?>
+                <?php foreach ($calendarNotesByDate[$selectedDate] ?? [] as $calNote) echo renderCalendarNotePill($calNote); ?>
+                <?php foreach ($tasksByDate[$selectedDate] ?? [] as $task): ?>
+                    <?php if (!empty($task['is_all_day'])) echo renderTaskPill($task, false); ?>
+                <?php endforeach; ?>
             </div>
 
             <div class="calendar-grid-body cal-grid-day-view">
@@ -924,6 +1290,9 @@ foreach ($todayAppointmentsList as $item) {
                             </div>
                         <?php endforeach; ?>
                     <?php endif; ?>
+                    <?php foreach ($tasksByDate[$selectedDate] ?? [] as $task): ?>
+                        <?php if (empty($task['is_all_day'])) echo renderTaskTimeBlock($task); ?>
+                    <?php endforeach; ?>
                 </div>
             </div>
 
@@ -962,6 +1331,12 @@ foreach ($todayAppointmentsList as $item) {
                             echo date('h:i A', strtotime($apt['start_time'])) . ' ' . htmlspecialchars($apt['patient_name']);
                             echo '</a>';
                         }
+                        foreach ($calendarNotesByDate[$cellDate] ?? [] as $calNote) {
+                            echo renderCalendarNotePill($calNote);
+                        }
+                        foreach ($tasksByDate[$cellDate] ?? [] as $task) {
+                            echo renderTaskPill($task);
+                        }
                         echo '</div>';
                     }
                     ?>
@@ -971,6 +1346,37 @@ foreach ($todayAppointmentsList as $item) {
         <!-- ================= VIEW 4: SCHEDULE / AGENDA VIEW ================= -->
         <?php elseif ($view === 'schedule'): ?>
             <div class="cal-schedule-view">
+                <?php if (!empty($tasksByDate)): ?>
+                    <div class="cal-schedule-date-header">
+                        <i class="fa-solid fa-list-check text-primary"></i>
+                        <span>Tasks</span>
+                    </div>
+                    <?php foreach ($tasksByDate as $taskDate => $dayTasks): ?>
+                        <?php foreach ($dayTasks as $task): ?>
+                            <div class="patient-list-item bg-white border rounded mb-2 cal-clickable-item" onclick="openTaskDetails(<?php echo htmlspecialchars(json_encode($task), ENT_QUOTES, 'UTF-8'); ?>);">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="patient-avatar-box"><i class="fa-solid fa-list-check"></i></div>
+                                    <div>
+                                        <div class="patient-title-text"><?php echo htmlspecialchars($task['task_name']); ?></div>
+                                        <div class="patient-subtitle-text">
+                                            <?php echo htmlspecialchars(implode(' • ', array_filter([$task['project_name'] ?? '', $task['patient_name'] ?? '']))); ?>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="text-muted small">
+                                    <i class="fa-regular fa-calendar text-primary me-1"></i><?php echo date('d M Y', strtotime($taskDate)); ?>,
+                                    <?php echo getTaskTimeLabel($task); ?>
+                                </div>
+                                <div class="text-muted small">
+                                    <i class="fa-regular fa-user me-1 text-secondary"></i><?php echo htmlspecialchars($task['assigned_to_name'] ?: 'Unassigned'); ?>
+                                </div>
+                                <div>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis"><?php echo htmlspecialchars($task['status']); ?></span>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endforeach; ?>
+                <?php endif; ?>
                 <?php if (!empty($scheduleList)): ?>
                     <?php 
                     $currentGroupDate = '';
@@ -1256,13 +1662,35 @@ foreach ($todayAppointmentsList as $item) {
 </div>
 
 <!-- ================= MODAL: ADD / UPDATE APPOINTMENT ================= -->
+<style>
+    .du-doctor-select { position: relative; }
+    .du-doctor-toggle { cursor: pointer; min-height: 38px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .du-doctor-toggle .du-placeholder { color: #94a3b8; }
+    .du-chip { background: #eef2ff; color: var(--theme-primary); border-radius: 12px; padding: 1px 8px; font-size: 0.72rem; }
+    .du-doctor-menu { position: absolute; left: 0; right: 0; top: calc(100% + 2px); background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; box-shadow: 0 6px 18px rgba(15, 23, 42, .12); z-index: 20; max-height: 240px; overflow-y: auto; }
+    .du-doctor-menu input[type="search"] { border: 0; border-bottom: 1px solid #e2e8f0; width: 100%; padding: 6px 10px; font-size: 0.78rem; outline: none; }
+    .du-doctor-option { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 0.8rem; cursor: pointer; margin: 0; }
+    .du-doctor-option:hover { background: #f1f5f9; }
+    .cal-appointment-block.cal-task-block { left: 55%; right: 4px; z-index: 11; border-left-width: 3px; border-left-style: solid; }
+    #aptTabRecurringTask .form-inputs-col > .row { margin-bottom: 18px !important; }
+    #aptTabRecurringTask .form-inputs-col > .row:last-child { margin-bottom: 0 !important; }
+    #aptTabRecurringTask .task-checkbox-group { margin-top: 16px; }
+    .cal-task-pill { display: block; font-size: 0.68rem; padding: 2px 4px; margin-top: 2px; border-radius: 2px; border-left: 3px solid; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; text-align: left; }
+    .day-view-header-col .cal-task-pill { display: inline-block; max-width: 220px; margin-left: 8px; vertical-align: middle; }
+    .task-status-new { background: #fef3c7; border-left-color: #d97706 !important; color: #92400e; }
+    .task-status-in-progress { background: #dbeafe; border-left-color: #2563eb !important; color: #1e3a8a; }
+    .task-status-done { background: #dcfce7; border-left-color: #16a34a !important; color: #14532d; }
+    .task-status-cancel { background: #f1f5f9; border-left-color: #94a3b8 !important; color: #64748b; text-decoration: line-through; }
+    .cal-note-pill { background: #ede9fe; border-left-color: #7c3aed !important; color: #4c1d95; }
+    .quick-add-wrap { flex-wrap: wrap; }
+</style>
 <div id="aptModal" class="custom-modal-backdrop d-none">
     <div class="apt-modal-dialog">
         <!-- Edit Modal Top Header (shown during Edit mode) -->
         <div id="aptEditModalHeader" class="d-none">
             <div class="d-flex align-items-center justify-content-between p-3 border-bottom">
                 <div class="flex-grow-1 text-center">
-                    <span class="fs-6 fw-bold" style="color: #09094e;">Update Appointment</span>
+                    <span class="fs-6 fw-bold" style="color: #09094e;" id="aptEditModalTitle">Update Appointment</span>
                 </div>
                 <button type="button" class="modal-close-icon text-danger" onclick="closeAptModal()"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -1272,8 +1700,10 @@ foreach ($todayAppointmentsList as $item) {
         <div class="apt-modal-top-tabs" id="aptModalTopTabs">
             <div class="apt-main-tab-group">
                 <button type="button" class="apt-main-tab-btn active" id="tab_btn_apt" onclick="switchMainAptTab('appointment')">Appointment</button>
-                <button type="button" class="apt-main-tab-btn" id="tab_btn_task" onclick="switchMainAptTab('task')">Task</button>
-                <button type="button" class="apt-main-tab-btn" onclick="alert('Doctor unavailable settings');">Doctor Unavailable</button>
+                <button type="button" class="apt-main-tab-btn <?php echo has_task_access('entry') ? '' : 'd-none'; ?>" id="tab_btn_task" onclick="switchMainAptTab('task')">Task</button>
+                <?php if ($canAddUnavailability): ?>
+                <button type="button" class="apt-main-tab-btn" id="tab_btn_unavail" onclick="switchMainAptTab('unavailable')">Doctor Unavailable</button>
+                <?php endif; ?>
             </div>
             <button type="button" class="modal-close-icon" onclick="closeAptModal()"><i class="fa-solid fa-xmark"></i></button>
         </div>
@@ -1297,7 +1727,9 @@ foreach ($todayAppointmentsList as $item) {
             <form method="POST" action="<?php echo BASE_URL; ?>/calendar" id="quickAppointmentForm" onsubmit="return validateAppointmentForm(event)">
                 <input type="hidden" name="action" id="modal_form_action" value="quick_appointment">
                 <input type="hidden" name="edit_appointment_id" id="modal_edit_apt_id" value="">
+                <input type="hidden" name="edit_task_id" id="modal_edit_task_id" value="">
                 <input type="hidden" name="apt_mode" id="modal_apt_mode" value="single">
+                <input type="hidden" name="redirect_view" value="<?php echo htmlspecialchars($view); ?>">
                 <input type="hidden" name="patient_id" id="modal_patient_id" value="">
                 <input type="hidden" name="series_patient_id" id="series_modal_patient_id" value="">
 
@@ -1995,7 +2427,7 @@ foreach ($todayAppointmentsList as $item) {
                                 <div class="col-md-6">
                                     <div class="outline-field-wrap mb-0">
                                         <span class="outline-floating-label">Project</span>
-                                        <select name="task_project_id" class="outline-select">
+                                        <select name="task_project_id" id="task_project_select" class="outline-select">
                                             <option value="">Select Project</option>
                                             <?php foreach ($allProjects as $proj): ?>
                                                 <option value="<?php echo $proj['id']; ?>">
@@ -2007,21 +2439,23 @@ foreach ($todayAppointmentsList as $item) {
                                 </div>
                             </div>
 
-                            <!-- Quick Add Pill: + ocean Task -->
+                            <?php if (!empty($quickAddTasks)): ?>
                             <div class="quick-add-wrap">
                                 <span class="quick-add-label">Quick Add:</span>
-                                <button type="button" class="quick-add-pill-btn" onclick="applyQuickAddTask('ocean Task')">
-                                    <i class="fa-solid fa-plus small"></i> ocean Task
+                                <?php foreach ($quickAddTasks as $qaName): ?>
+                                <button type="button" class="quick-add-pill-btn" onclick="applyQuickAddTask(<?php echo htmlspecialchars(json_encode($qaName), ENT_QUOTES, 'UTF-8'); ?>)">
+                                    <i class="fa-solid fa-plus small"></i> <?php echo htmlspecialchars($qaName); ?>
                                 </button>
-                                <i class="fa-solid fa-chevron-down quick-add-chevron"></i>
+                                <?php endforeach; ?>
                             </div>
+                            <?php endif; ?>
 
                             <!-- Assigned To + Patient Autocomplete -->
                             <div class="row g-2 mb-2">
                                 <div class="col-md-6">
                                     <div class="outline-field-wrap mb-0">
                                         <span class="outline-floating-label">Assigned To</span>
-                                        <select name="task_assigned_to" class="outline-select">
+                                        <select name="task_assigned_to" id="task_assigned_select" class="outline-select">
                                             <option value="">Select Assigned To</option>
                                             <?php foreach ($allUsersList as $usr): ?>
                                                 <option value="<?php echo $usr['id']; ?>">
@@ -2046,7 +2480,7 @@ foreach ($todayAppointmentsList as $item) {
                             </div>
 
                             <!-- Date + Start Time + End Time -->
-                            <div class="row g-2">
+                            <div class="row g-2 mt-3">
                                 <div class="col-md-4">
                                     <div class="outline-field-wrap mb-0">
                                         <span class="outline-floating-label">Date (DD MMM, YYYY)</span>
@@ -2056,13 +2490,13 @@ foreach ($todayAppointmentsList as $item) {
                                 <div class="col-md-4">
                                     <div class="outline-field-wrap mb-0">
                                         <span class="outline-floating-label">Start Time (HH:MM AM/PM)</span>
-                                        <input type="time" name="task_start_time" id="task_start_time" class="outline-input" value="18:01">
+                                        <input type="time" name="task_start_time" id="task_start_time" class="outline-input" value="<?php echo date('H:i'); ?>" onchange="syncTaskEndTime()">
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="outline-field-wrap mb-0">
                                         <span class="outline-floating-label">End Time (HH:MM AM/PM)</span>
-                                        <input type="time" name="task_end_time" id="task_end_time" class="outline-input" value="19:01">
+                                        <input type="time" name="task_end_time" id="task_end_time" class="outline-input" value="<?php echo date('H:i', strtotime('+1 hour')); ?>">
                                     </div>
                                 </div>
                             </div>
@@ -2070,11 +2504,11 @@ foreach ($todayAppointmentsList as $item) {
                             <!-- Checkboxes: All Day & Disallow appointments -->
                             <div class="task-checkbox-group">
                                 <label class="task-check-label">
-                                    <input type="checkbox" name="task_is_all_day" value="1">
+                                    <input type="checkbox" name="task_is_all_day" id="task_is_all_day" value="1" onchange="toggleTaskAllDay()">
                                     All Day
                                 </label>
                                 <label class="task-check-label">
-                                    <input type="checkbox" name="task_disallow_appointments" value="1">
+                                    <input type="checkbox" name="task_disallow_appointments" id="task_disallow_appointments" value="1">
                                     Disallow appointments and show task to all
                                 </label>
                             </div>
@@ -2106,7 +2540,7 @@ foreach ($todayAppointmentsList as $item) {
                         <div class="form-inputs-col">
                             <div class="outline-field-wrap mb-0">
                                 <span class="outline-floating-label">Status</span>
-                                <select name="task_status" class="outline-select">
+                                <select name="task_status" id="task_status_select" class="outline-select">
                                     <option value="New" selected>New</option>
                                     <option value="In Progress">In Progress</option>
                                     <option value="Done">Done</option>
@@ -2120,10 +2554,173 @@ foreach ($todayAppointmentsList as $item) {
                     <div class="form-section-row">
                         <div class="form-label-col">Notes</div>
                         <div class="form-inputs-col">
-                            <textarea name="task_notes" class="outline-textarea" placeholder="Notes"></textarea>
+                            <textarea name="task_notes" id="task_notes_input" class="outline-textarea" placeholder="Notes"></textarea>
                         </div>
                     </div>
                 </div><!-- End #aptTabTask -->
+
+                <!-- ================= TAB 4b: TASK > RECURRING TASKS ================= -->
+                <div id="aptTabRecurringTask" class="d-none">
+                    <div class="form-section-row">
+                        <div class="form-label-col">Task Details</div>
+                        <div class="form-inputs-col">
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <div class="outline-field-wrap mb-0">
+                                        <span class="outline-floating-label">Recurring Task Name<span class="required-star">*</span></span>
+                                        <input type="text" name="rtask_name" id="rtask_name_input" class="outline-input" placeholder="Recurring Task Name*" maxlength="255">
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="outline-field-wrap mb-0">
+                                        <span class="outline-floating-label">Project</span>
+                                        <select name="rtask_project_id" id="rtask_project_select" class="outline-select">
+                                            <option value="">Select Project</option>
+                                            <?php foreach ($allProjects as $proj): ?>
+                                                <option value="<?php echo $proj['id']; ?>"><?php echo htmlspecialchars($proj['name']); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <div class="outline-field-wrap mb-0">
+                                        <span class="outline-floating-label">Assigned To</span>
+                                        <select name="rtask_assigned_to" id="rtask_assigned_select" class="outline-select">
+                                            <option value="">Select Assigned To</option>
+                                            <?php foreach ($allUsersList as $usr): ?>
+                                                <option value="<?php echo $usr['id']; ?>"><?php echo htmlspecialchars($usr['name']); ?> (<?php echo ucfirst($usr['role']); ?>)</option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="outline-field-wrap mb-0">
+                                        <select name="rtask_patient_id" id="rtask_patient_select" class="outline-select">
+                                            <option value="">Patient</option>
+                                            <?php foreach ($allPatients as $p): ?>
+                                                <option value="<?php echo $p['id']; ?>"><?php echo htmlspecialchars($p['name']); ?><?php echo !empty($p['patient_code']) ? ' (' . htmlspecialchars($p['patient_code']) . ')' : ''; ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-section-row">
+                        <div class="form-label-col">Recurrence</div>
+                        <div class="form-inputs-col">
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <div class="outline-field-wrap mb-0">
+                                        <span class="outline-floating-label">Frequency<span class="required-star">*</span></span>
+                                        <select name="rtask_frequency" id="rtask_frequency" class="outline-select" onchange="toggleRecurringDayOfWeek()">
+                                            <option value="Daily">Daily</option>
+                                            <option value="Weekly" selected>Weekly</option>
+                                            <option value="Monthly">Monthly</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="col-md-6" id="rtask_day_of_week_wrap">
+                                    <div class="outline-field-wrap mb-0">
+                                        <span class="outline-floating-label">Day of Week<span class="required-star">*</span></span>
+                                        <select name="rtask_day_of_week" id="rtask_day_of_week" class="outline-select">
+                                            <?php foreach (['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as $dowIdx => $dowName): ?>
+                                                <option value="<?php echo $dowIdx; ?>" <?php echo (int) date('w') === $dowIdx ? 'selected' : ''; ?>><?php echo $dowName; ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <div class="outline-field-wrap mb-0">
+                                        <span class="outline-floating-label">Start (D MMM, YYYY)<span class="required-star">*</span></span>
+                                        <input type="date" name="rtask_start_date" id="rtask_start_date" class="outline-input" value="<?php echo date('Y-m-d'); ?>" min="<?php echo date('Y-m-d'); ?>" onchange="syncRecurringStartDate()">
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="outline-field-wrap mb-0">
+                                        <span class="outline-floating-label">End (D MMM, YYYY)<span class="required-star">*</span></span>
+                                        <input type="date" name="rtask_end_date" id="rtask_end_date" class="outline-input" min="<?php echo date('Y-m-d'); ?>">
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <div class="outline-field-wrap mb-0">
+                                        <span class="outline-floating-label">Start Time H:MM AM/PM</span>
+                                        <input type="time" name="rtask_start_time" id="rtask_start_time" class="outline-input" value="<?php echo date('H:i'); ?>" onchange="syncRecurringEndTime()">
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="outline-field-wrap mb-0">
+                                        <span class="outline-floating-label">End Time H:MM AM/PM</span>
+                                        <input type="time" name="rtask_end_time" id="rtask_end_time" class="outline-input" value="<?php echo date('H:i', strtotime('+1 hour')); ?>">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-section-row">
+                        <div class="form-label-col">Due By</div>
+                        <div class="form-inputs-col">
+                            <div class="row g-2 align-items-center">
+                                <div class="col-md-6">
+                                    <label class="task-check-label mb-0">
+                                        <input type="checkbox" name="rtask_due_same_day" id="rtask_due_same_day" value="1" onchange="toggleRecurringDueAfter()">
+                                        Due date same as Task date
+                                    </label>
+                                </div>
+                                <div class="col-md-6" id="rtask_due_after_wrap">
+                                    <div class="outline-field-wrap mb-0">
+                                        <input type="number" name="rtask_due_after_days" id="rtask_due_after_days" class="outline-input" placeholder="Due after days" min="0" max="365" step="1">
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="task-checkbox-group">
+                                <label class="task-check-label">
+                                    <input type="checkbox" name="rtask_disallow_appointments" id="rtask_disallow_appointments" value="1">
+                                    Disallow appointments and show task to all
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-section-row">
+                        <div class="form-label-col">Notes</div>
+                        <div class="form-inputs-col">
+                            <textarea name="rtask_notes" id="rtask_notes_input" class="outline-textarea" placeholder="Notes"></textarea>
+                        </div>
+                    </div>
+                </div><!-- End #aptTabRecurringTask -->
+
+                <!-- ================= TAB 5: TASK > SHOW ON CALENDAR ================= -->
+                <div id="aptTabCalendarNote" class="d-none">
+                    <div class="form-section-row">
+                        <div class="form-label-col">Details</div>
+                        <div class="form-inputs-col">
+                            <div class="outline-field-wrap">
+                                <span class="outline-floating-label">Date (DD MMM, YYYY)</span>
+                                <input type="date" name="cal_note_date" id="cal_note_date" class="outline-input" value="<?php echo date('Y-m-d'); ?>">
+                            </div>
+                            <div class="outline-field-wrap mb-0">
+                                <span class="outline-floating-label">Text to show<span class="required-star">*</span></span>
+                                <input type="text" name="cal_note_title" id="cal_note_title" class="outline-input" maxlength="255">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-section-row">
+                        <div class="form-label-col">Notes</div>
+                        <div class="form-inputs-col">
+                            <textarea name="cal_note_notes" id="cal_note_notes" class="outline-textarea" placeholder="Notes (show on hover)"></textarea>
+                        </div>
+                    </div>
+                </div><!-- End #aptTabCalendarNote -->
 
                 <!-- Footer Actions matching image: DELETE (on edit) on left, CANCEL & SAVE on right -->
                 <div class="d-flex align-items-center justify-content-between mt-4 pt-3 border-top">
@@ -2139,6 +2736,73 @@ foreach ($todayAppointmentsList as $item) {
                     <a href="javascript:void(0);" onclick="alert('Need help? Contact support or clinic manager.');" class="btn-form-need-help">Need Help?</a>
                 </div>
             </form>
+
+            <?php if ($canAddUnavailability): ?>
+            <form id="aptUnavailForm" class="d-none" autocomplete="off" novalidate>
+                <input type="hidden" name="form_action" value="create_unavailability">
+
+                <div class="form-section-row">
+                    <div class="form-label-col">Doctor</div>
+                    <div class="form-inputs-col">
+                        <div class="du-doctor-select" id="aptDuDoctorSelect">
+                            <div class="outline-field-wrap mb-0">
+                                <span class="outline-floating-label">Doctor<span class="required-star">*</span></span>
+                                <div class="outline-input du-doctor-toggle" id="aptDuDoctorToggle" tabindex="0">
+                                    <span class="du-placeholder">Select Doctor(s)</span>
+                                </div>
+                            </div>
+                            <div class="du-doctor-menu d-none" id="aptDuDoctorMenu">
+                                <input type="search" id="aptDuDoctorSearch" placeholder="Search doctor...">
+                                <?php foreach ($doctors as $d): ?>
+                                    <label class="du-doctor-option" data-name="<?php echo htmlspecialchars(strtolower($d['name'])); ?>">
+                                        <input type="checkbox" name="doctor_ids[]" value="<?php echo $d['id']; ?>" data-label="<?php echo htmlspecialchars($d['name']); ?>">
+                                        <?php echo htmlspecialchars($d['name']); ?>
+                                    </label>
+                                <?php endforeach; ?>
+                                <?php if (empty($doctors)): ?>
+                                    <div class="text-muted small p-2">No active doctors found.</div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section-row">
+                    <div class="form-label-col">Unavailability</div>
+                    <div class="form-inputs-col">
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <div class="outline-field-wrap mb-0">
+                                    <span class="outline-floating-label">From<span class="required-star">*</span></span>
+                                    <input type="datetime-local" name="from_datetime" id="apt_du_from" class="outline-input" required>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="outline-field-wrap mb-0">
+                                    <span class="outline-floating-label">To<span class="required-star">*</span></span>
+                                    <input type="datetime-local" name="to_datetime" id="apt_du_to" class="outline-input" required>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section-row">
+                    <div class="form-label-col">Reason</div>
+                    <div class="form-inputs-col">
+                        <div class="outline-field-wrap mb-0">
+                            <span class="outline-floating-label">Reason<span class="required-star">*</span></span>
+                            <textarea name="reason" id="apt_du_reason" class="outline-textarea" placeholder="Reason" maxlength="100" required></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-end gap-3 mt-4 pt-3 border-top">
+                    <button type="button" class="btn-form-cancel" onclick="closeAptModal()">CANCEL</button>
+                    <button type="submit" class="btn-form-save">SAVE</button>
+                </div>
+            </form>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -2149,6 +2813,14 @@ const CALENDAR_URL = <?php echo json_encode(BASE_URL . '/calendar'); ?>;
 
 // Doctor Working Hours Map passed from server
 const doctorWorkingHoursMap = <?php echo json_encode($doctorWorkingHoursMap); ?>;
+const doctorUnavailabilityMap = <?php echo json_encode(get_doctor_unavailability_map($conn)); ?>;
+
+function findDoctorAbsence(docId, dateVal, startMin, endMin) {
+    const list = doctorUnavailabilityMap[docId] || [];
+    const slotStart = `${dateVal}T${minutesToTime(startMin)}`;
+    const slotEnd = `${dateVal}T${minutesToTime(endMin)}`;
+    return list.find(u => u.from < slotEnd && u.to > slotStart) || null;
+}
 
 // Day names lookup
 const dayNamesLookup = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -2229,6 +2901,8 @@ function populateDoctorTimeSlotSelect(selectElement, docId, dateVal, stepMin, pr
     selectElement.innerHTML = '';
 
     let matched = false;
+    let firstAvailable = null;
+    let lastAbsence = null;
     shifts.forEach((shift) => {
         const optGroup = document.createElement('optgroup');
         optGroup.label = `${shift.label} (${formatTime12h(minutesToTime(shift.start))} - ${formatTime12h(minutesToTime(shift.end))})`;
@@ -2240,9 +2914,17 @@ function populateDoctorTimeSlotSelect(selectElement, docId, dateVal, stepMin, pr
             opt.value = time24;
             opt.textContent = `${timeLabel} (${time24})`;
 
-            if (currentVal && (currentVal === time24 || currentVal.startsWith(time24))) {
-                opt.selected = true;
-                matched = true;
+            const absence = findDoctorAbsence(docId, dateVal, m, m + stepMin);
+            if (absence) {
+                opt.disabled = true;
+                opt.textContent += ` - Doctor Unavailable (${absence.reason})`;
+                lastAbsence = absence;
+            } else {
+                if (!firstAvailable) firstAvailable = opt;
+                if (currentVal && (currentVal === time24 || currentVal.startsWith(time24))) {
+                    opt.selected = true;
+                    matched = true;
+                }
             }
 
             optGroup.appendChild(opt);
@@ -2253,8 +2935,12 @@ function populateDoctorTimeSlotSelect(selectElement, docId, dateVal, stepMin, pr
         }
     });
 
-    if (!matched && selectElement.options.length > 0) {
-        selectElement.selectedIndex = 0;
+    if (!firstAvailable && lastAbsence) {
+        selectElement.innerHTML = `<option value="">Doctor unavailable on this day (${lastAbsence.reason})</option>`;
+        return;
+    }
+    if (!matched && firstAvailable) {
+        firstAvailable.selected = true;
     }
 }
 
@@ -2338,6 +3024,11 @@ function openAptModal(dateStr, timeStr, doctorId) {
     if (needHelp) needHelp.classList.add('d-none');
     if (formAction) formAction.value = 'quick_appointment';
     if (editAptIdInput) editAptIdInput.value = '';
+    const editTaskIdInput = document.getElementById('modal_edit_task_id');
+    if (editTaskIdInput && editTaskIdInput.value) {
+        editTaskIdInput.value = '';
+        fillTaskForm({});
+    }
 
     const modal = document.getElementById('aptModal');
     if (modal) {
@@ -2350,6 +3041,13 @@ function openAptModal(dateStr, timeStr, doctorId) {
             if (groupDate) groupDate.value = dateStr;
             const taskDate = document.getElementById('task_date');
             if (taskDate) taskDate.value = dateStr;
+            const rtaskStart = document.getElementById('rtask_start_date');
+            if (rtaskStart) {
+                rtaskStart.value = dateStr;
+                syncRecurringStartDate();
+            }
+            const calNoteDate = document.getElementById('cal_note_date');
+            if (calNoteDate) calNoteDate.value = dateStr;
         }
         if (timeStr) {
             const seriesTime = document.getElementById('series_start_time');
@@ -2357,7 +3055,10 @@ function openAptModal(dateStr, timeStr, doctorId) {
             const groupTime = document.getElementById('group_start_time');
             if (groupTime) groupTime.value = timeStr;
             const taskTime = document.getElementById('task_start_time');
-            if (taskTime) taskTime.value = timeStr;
+            if (taskTime) {
+                taskTime.value = timeStr;
+                syncTaskEndTime();
+            }
 
             // Recalculate series and group times if open
             if (typeof recalculateSeriesVisitsSchedule === 'function') {
@@ -2389,6 +3090,9 @@ function openAptModal(dateStr, timeStr, doctorId) {
         updateAvailableTimeSlots(timeStr);
         updateSeriesAvailableTimeSlots(timeStr);
         updateGroupAvailableTimeSlots(timeStr);
+        if (typeof resetAptUnavailForm === 'function') {
+            resetAptUnavailForm(dateStr, timeStr, doctorId);
+        }
         switchMainAptTab('appointment');
         switchAptSubTab('single');
         modal.classList.remove('d-none');
@@ -2409,6 +3113,12 @@ function openEditAppointmentModal(apt) {
     const needHelp = document.getElementById('apt_modal_need_help');
     const formAction = document.getElementById('modal_form_action');
     const editAptIdInput = document.getElementById('modal_edit_apt_id');
+
+    switchMainAptTab('appointment');
+    const editTaskIdInput = document.getElementById('modal_edit_task_id');
+    if (editTaskIdInput) editTaskIdInput.value = '';
+    const editTitle = document.getElementById('aptEditModalTitle');
+    if (editTitle) editTitle.textContent = 'Update Appointment';
 
     // Switch to Edit View header and remove tabs
     if (editHeader) editHeader.classList.remove('d-none');
@@ -2565,6 +3275,91 @@ function closeAptModal() {
     }
 }
 
+(function () {
+    const form = document.getElementById('aptUnavailForm');
+    if (!form) return;
+    const storeUrl = window.appUrl('doctor-unavailability/store.php');
+    const selectWrap = document.getElementById('aptDuDoctorSelect');
+    const toggle = document.getElementById('aptDuDoctorToggle');
+    const menu = document.getElementById('aptDuDoctorMenu');
+    const search = document.getElementById('aptDuDoctorSearch');
+    const boxes = Array.from(menu.querySelectorAll('input[name="doctor_ids[]"]'));
+
+    function renderChips() {
+        const picked = boxes.filter(b => b.checked);
+        toggle.innerHTML = '';
+        if (!picked.length) {
+            toggle.innerHTML = '<span class="du-placeholder">Select Doctor(s)</span>';
+            return;
+        }
+        picked.forEach(b => {
+            const chip = document.createElement('span');
+            chip.className = 'du-chip';
+            chip.textContent = b.dataset.label;
+            toggle.appendChild(chip);
+        });
+    }
+
+    window.resetAptUnavailForm = function (dateStr, timeStr, doctorId) {
+        form.reset();
+        search.value = '';
+        menu.querySelectorAll('.du-doctor-option').forEach(o => o.classList.remove('d-none'));
+        menu.classList.add('d-none');
+        const docId = parseInt(doctorId, 10) || 0;
+        boxes.forEach(b => { b.checked = docId > 0 && parseInt(b.value, 10) === docId; });
+        renderChips();
+        if (dateStr) {
+            document.getElementById('apt_du_from').value = `${dateStr}T${(timeStr || '09:00').substring(0, 5)}`;
+        }
+    };
+
+    toggle.addEventListener('click', () => {
+        menu.classList.toggle('d-none');
+        if (!menu.classList.contains('d-none')) search.focus();
+    });
+    document.addEventListener('click', e => {
+        if (!selectWrap.contains(e.target)) menu.classList.add('d-none');
+    });
+    search.addEventListener('input', () => {
+        const q = search.value.trim().toLowerCase();
+        menu.querySelectorAll('.du-doctor-option').forEach(o => o.classList.toggle('d-none', q && !o.dataset.name.includes(q)));
+    });
+    boxes.forEach(b => b.addEventListener('change', renderChips));
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!boxes.some(b => b.checked)) return showToast('Please select at least one doctor!', 'error');
+        const from = document.getElementById('apt_du_from').value;
+        const to = document.getElementById('apt_du_to').value;
+        if (!from || !to) return showToast('From and To date/time are required!', 'error');
+        if (to <= from) return showToast('"To" must be after "From"!', 'error');
+        if (!document.getElementById('apt_du_reason').value.trim()) return showToast('Please enter a reason!', 'error');
+
+        const saveBtn = form.querySelector('.btn-form-save');
+        saveBtn.innerText = 'SAVING...';
+        saveBtn.disabled = true;
+        fetch(storeUrl, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: new FormData(form)
+        }).then(res => res.json()).then(data => {
+            saveBtn.innerText = 'SAVE';
+            saveBtn.disabled = false;
+            if (data.status === 'success') {
+                closeAptModal();
+                showToast(data.message, 'success');
+                setTimeout(() => window.location.reload(), 700);
+            } else {
+                showToast(data.message || 'Something went wrong!', 'error');
+            }
+        }).catch(() => {
+            saveBtn.innerText = 'SAVE';
+            saveBtn.disabled = false;
+            showToast('Server error while saving!', 'error');
+        });
+    });
+})();
+
 // Switch between top tabs: Appointment, Task, Doctor Unavailable
 function switchMainAptTab(topTab) {
     const btnApt = document.getElementById('tab_btn_apt');
@@ -2576,6 +3371,24 @@ function switchMainAptTab(topTab) {
     const tabGroup = document.getElementById('aptTabGroup');
     const tabTask = document.getElementById('aptTabTask');
     const modeInput = document.getElementById('modal_apt_mode');
+    const btnUnavail = document.getElementById('tab_btn_unavail');
+    const aptForm = document.getElementById('quickAppointmentForm');
+    const unavailForm = document.getElementById('aptUnavailForm');
+
+    const docSelect = document.getElementById('modal_doctor_select');
+    if (docSelect) docSelect.required = topTab !== 'task';
+
+    const showUnavail = topTab === 'unavailable' && unavailForm;
+    if (btnUnavail) btnUnavail.classList.toggle('active', !!showUnavail);
+    if (aptForm) aptForm.classList.toggle('d-none', !!showUnavail);
+    if (unavailForm) unavailForm.classList.toggle('d-none', !showUnavail);
+    if (showUnavail) {
+        btnApt.classList.remove('active');
+        btnTask.classList.remove('active');
+        if (subTabsApt) subTabsApt.classList.add('d-none');
+        if (subTabsTask) subTabsTask.classList.add('d-none');
+        return;
+    }
 
     if (topTab === 'task') {
         btnApt.classList.remove('active');
@@ -2586,8 +3399,7 @@ function switchMainAptTab(topTab) {
         if (tabSingle) tabSingle.classList.add('d-none');
         if (tabSeries) tabSeries.classList.add('d-none');
         if (tabGroup) tabGroup.classList.add('d-none');
-        if (tabTask) tabTask.classList.remove('d-none');
-        if (modeInput) modeInput.value = 'task';
+        switchTaskSubTab('single');
     } else {
         btnTask.classList.remove('active');
         btnApt.classList.add('active');
@@ -2595,6 +3407,8 @@ function switchMainAptTab(topTab) {
         if (subTabsApt) subTabsApt.classList.remove('d-none');
 
         if (tabTask) tabTask.classList.add('d-none');
+        document.getElementById('aptTabRecurringTask')?.classList.add('d-none');
+        document.getElementById('aptTabCalendarNote')?.classList.add('d-none');
         switchAptSubTab('single');
     }
 }
@@ -2605,21 +3419,82 @@ function switchTaskSubTab(subTab) {
     const btnRecurring = document.getElementById('taskSubTabRecurring');
     const btnCal = document.getElementById('taskSubTabCalendar');
     const tabTask = document.getElementById('aptTabTask');
+    const tabRecurring = document.getElementById('aptTabRecurringTask');
+    const tabCal = document.getElementById('aptTabCalendarNote');
+    const modeInput = document.getElementById('modal_apt_mode');
 
-    btnSingle.classList.remove('active');
-    btnRecurring.classList.remove('active');
-    btnCal.classList.remove('active');
-
+    if (!['recurring', 'calendar'].includes(subTab)) subTab = 'single';
+    btnSingle.classList.toggle('active', subTab === 'single');
+    btnRecurring.classList.toggle('active', subTab === 'recurring');
+    btnCal.classList.toggle('active', subTab === 'calendar');
+    if (tabTask) tabTask.classList.toggle('d-none', subTab !== 'single');
+    if (tabRecurring) tabRecurring.classList.toggle('d-none', subTab !== 'recurring');
+    if (tabCal) tabCal.classList.toggle('d-none', subTab !== 'calendar');
+    if (modeInput) modeInput.value = { single: 'task', recurring: 'recurring_task', calendar: 'calendar_note' }[subTab];
+    if (subTab === 'calendar') document.getElementById('cal_note_title')?.focus();
     if (subTab === 'recurring') {
-        btnRecurring.classList.add('active');
-        alert('Recurring Tasks will be available soon.');
-    } else if (subTab === 'calendar') {
-        btnCal.classList.add('active');
-        alert('Show on Calendar settings will be available soon.');
-    } else {
-        btnSingle.classList.add('active');
-        if (tabTask) tabTask.classList.remove('d-none');
+        toggleRecurringDayOfWeek();
+        document.getElementById('rtask_name_input')?.focus();
     }
+}
+
+function toggleRecurringDayOfWeek() {
+    const freq = document.getElementById('rtask_frequency');
+    document.getElementById('rtask_day_of_week_wrap')?.classList.toggle('d-none', !freq || freq.value !== 'Weekly');
+}
+
+function syncRecurringStartDate() {
+    const start = document.getElementById('rtask_start_date');
+    const end = document.getElementById('rtask_end_date');
+    const dow = document.getElementById('rtask_day_of_week');
+    if (!start || !start.value) return;
+    if (dow) dow.value = String(new Date(start.value + 'T00:00:00').getDay());
+    if (end) {
+        end.min = start.value;
+        if (end.value && end.value < start.value) end.value = '';
+    }
+}
+
+function syncRecurringEndTime() {
+    const start = document.getElementById('rtask_start_time');
+    const end = document.getElementById('rtask_end_time');
+    if (!start || !end || !start.value) return;
+    const [h, m] = start.value.split(':').map(Number);
+    end.value = h >= 23 ? '23:59' : `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function toggleRecurringDueAfter() {
+    const same = document.getElementById('rtask_due_same_day').checked;
+    const after = document.getElementById('rtask_due_after_days');
+    if (!after) return;
+    after.disabled = same;
+    if (same) after.value = '';
+    document.getElementById('rtask_due_after_wrap')?.classList.toggle('d-none', same);
+}
+
+function deleteCalendarNote(noteId, title) {
+    <?php if (!has_task_access('edit')): ?>
+    return;
+    <?php endif; ?>
+    if (!confirm('Delete "' + title + '" from the calendar?')) return;
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '<?php echo BASE_URL; ?>/calendar';
+    const fields = {
+        action: 'delete_calendar_note',
+        note_id: noteId,
+        redirect_view: '<?php echo htmlspecialchars($view, ENT_QUOTES); ?>',
+        redirect_date: '<?php echo htmlspecialchars($selectedDate, ENT_QUOTES); ?>'
+    };
+    Object.entries(fields).forEach(([name, value]) => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+    });
+    document.body.appendChild(form);
+    form.submit();
 }
 
 function applyQuickAddTask(taskName) {
@@ -2628,6 +3503,100 @@ function applyQuickAddTask(taskName) {
         input.value = taskName;
         input.focus();
     }
+}
+
+function syncTaskEndTime() {
+    const start = document.getElementById('task_start_time');
+    const end = document.getElementById('task_end_time');
+    if (!start || !end || !start.value) return;
+    const [h, m] = start.value.split(':').map(Number);
+    end.value = h >= 23 ? '23:59' : `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function toggleTaskAllDay() {
+    const allDay = document.getElementById('task_is_all_day').checked;
+    ['task_start_time', 'task_end_time'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = allDay;
+    });
+}
+
+function openTaskDetails(task) {
+    const fmtDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+    const fmtTime = t => t ? new Date('1970-01-01T' + t).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '';
+    const set = (id, val) => {
+        const row = document.getElementById(id);
+        row.classList.toggle('d-none', !val);
+        row.querySelector('span').textContent = val || '';
+    };
+    document.getElementById('taskDetailTitle').textContent = task.task_name;
+    set('taskDetailWhen', fmtDate(task.task_date) + ', ' + (Number(task.is_all_day) ? 'All Day' : fmtTime(task.start_time) + ' - ' + fmtTime(task.end_time)));
+    set('taskDetailProject', task.project_name);
+    set('taskDetailAssigned', task.assigned_to_name);
+    set('taskDetailPatient', task.patient_name);
+    set('taskDetailDue', task.due_date ? fmtDate(task.due_date) + (task.due_time ? ' ' + fmtTime(task.due_time) : '') : '');
+    set('taskDetailNotes', task.notes);
+    document.getElementById('taskDetailDisallow').classList.toggle('d-none', !Number(task.disallow_appointments));
+    document.querySelectorAll('.task-detail-id').forEach(el => el.value = task.id);
+    document.getElementById('taskDetailStatus').value = task.status || 'New';
+    window.currentTaskDetail = task;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('taskDetailModal')).show();
+}
+
+function fillTaskForm(task) {
+    const todayStr = '<?php echo date('Y-m-d'); ?>';
+    const hhmm = t => t ? String(t).substring(0, 5) : '';
+    const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.value = val ?? '';
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const taskDate = task.task_date || todayStr;
+    setVal('task_name_input', task.task_name || '');
+    setVal('task_project_select', task.project_id || '');
+    setVal('task_assigned_select', task.assigned_to_user_id || '');
+    setVal('task_modal_patient_select', task.patient_id || '');
+    setVal('task_modal_patient_id', task.patient_id || '');
+    const dateEl = document.getElementById('task_date');
+    if (dateEl) {
+        dateEl.min = taskDate < todayStr ? taskDate : todayStr;
+        dateEl.dataset.originalDate = task.id ? taskDate : '';
+        dateEl.value = taskDate;
+    }
+    const allDay = Number(task.is_all_day) === 1;
+    if (!allDay && task.start_time) {
+        document.getElementById('task_start_time').value = hhmm(task.start_time);
+        document.getElementById('task_end_time').value = hhmm(task.end_time);
+    }
+    document.getElementById('task_is_all_day').checked = allDay;
+    toggleTaskAllDay();
+    document.getElementById('task_disallow_appointments').checked = Number(task.disallow_appointments) === 1;
+    const dueEl = document.getElementById('task_due_date');
+    if (dueEl) dueEl.min = task.due_date && task.due_date < todayStr ? task.due_date : todayStr;
+    setVal('task_due_date', task.due_date || '');
+    setVal('task_due_time', hhmm(task.due_time));
+    setVal('task_status_select', task.status || 'New');
+    setVal('task_notes_input', task.notes || '');
+}
+
+function openEditTaskModal() {
+    const task = window.currentTaskDetail;
+    if (!task) return;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('taskDetailModal')).hide();
+
+    switchMainAptTab('task');
+    switchTaskSubTab('single');
+    fillTaskForm(task);
+    document.getElementById('modal_edit_task_id').value = task.id;
+    document.getElementById('modal_edit_apt_id').value = '';
+    document.getElementById('modal_form_action').value = 'quick_appointment';
+
+    const editTitle = document.getElementById('aptEditModalTitle');
+    if (editTitle) editTitle.textContent = 'Update Task';
+    document.getElementById('aptEditModalHeader')?.classList.remove('d-none');
+    ['aptModalTopTabs', 'sub_tabs_bar_apt', 'sub_tabs_bar_task', 'btn_modal_delete_apt', 'apt_modal_need_help'].forEach(id => document.getElementById(id)?.classList.add('d-none'));
+    document.getElementById('aptModal')?.classList.remove('d-none');
 }
 
 // Switch between Single Appointment, Appointment Series, and Group Appointment sub-tabs
@@ -3247,9 +4216,58 @@ function validateAppointmentForm(e) {
             e.preventDefault();
             return false;
         }
-        if (taskDate.value < todayStr) {
+        if (taskDate.value < todayStr && taskDate.value !== taskDate.dataset.originalDate) {
             alert('Past dates are not allowed. Please select today or a future date.');
             taskDate.focus();
+            e.preventDefault();
+            return false;
+        }
+    } else if (mode === 'recurring_task') {
+        const rName = document.getElementById('rtask_name_input');
+        if (!rName || !rName.value.trim()) {
+            alert('Please enter Recurring Task Name.');
+            if (rName) rName.focus();
+            e.preventDefault();
+            return false;
+        }
+        const rStart = document.getElementById('rtask_start_date');
+        const rEnd = document.getElementById('rtask_end_date');
+        if (!rStart || !rStart.value) {
+            alert('Please select Start date.');
+            if (rStart) rStart.focus();
+            e.preventDefault();
+            return false;
+        }
+        if (rStart.value < todayStr) {
+            alert('Past dates are not allowed. Please select today or a future date.');
+            rStart.focus();
+            e.preventDefault();
+            return false;
+        }
+        if (!rEnd || !rEnd.value) {
+            alert('Please select End date.');
+            if (rEnd) rEnd.focus();
+            e.preventDefault();
+            return false;
+        }
+        if (rEnd.value < rStart.value) {
+            alert('End date must be on or after Start date.');
+            rEnd.focus();
+            e.preventDefault();
+            return false;
+        }
+    } else if (mode === 'calendar_note') {
+        const noteDate = document.getElementById('cal_note_date');
+        if (!noteDate || !noteDate.value) {
+            alert('Please select Date.');
+            if (noteDate) noteDate.focus();
+            e.preventDefault();
+            return false;
+        }
+        const noteTitle = document.getElementById('cal_note_title');
+        if (!noteTitle || !noteTitle.value.trim()) {
+            alert('Please enter Text to show.');
+            if (noteTitle) noteTitle.focus();
             e.preventDefault();
             return false;
         }
@@ -3869,10 +4887,76 @@ document.addEventListener('DOMContentLoaded', function() {
         endif;
     endif;
 endif; 
+
+if (!empty($_GET['new_task'])):
 ?>
+document.addEventListener('DOMContentLoaded', function() {
+    if (window.history && window.history.replaceState) {
+        const currentUrl = new URL(window.location.href);
+        currentUrl.searchParams.delete('new_task');
+        window.history.replaceState(null, '', currentUrl.pathname + currentUrl.search);
+    }
+    if (openAptModal('<?php echo date('Y-m-d'); ?>') !== false) {
+        switchMainAptTab('task');
+        <?php if ($_GET['new_task'] === 'recurring'): ?>
+        switchTaskSubTab('recurring');
+        <?php else: ?>
+        document.getElementById('task_name_input')?.focus();
+        <?php endif; ?>
+    }
+});
+<?php endif; ?>
 </script>
 
 <!-- Appointment Note Modal -->
+<div class="modal fade" id="taskDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-semibold"><i class="fa-solid fa-list-check me-2"></i><span id="taskDetailTitle"></span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body small">
+                <div id="taskDetailWhen" class="mb-2"><i class="fa-regular fa-clock me-2 text-muted"></i><span></span></div>
+                <div id="taskDetailProject" class="mb-2"><i class="fa-regular fa-folder me-2 text-muted"></i>Project: <span></span></div>
+                <div id="taskDetailAssigned" class="mb-2"><i class="fa-regular fa-user me-2 text-muted"></i>Assigned To: <span></span></div>
+                <div id="taskDetailPatient" class="mb-2"><i class="fa-solid fa-hospital-user me-2 text-muted"></i>Patient: <span></span></div>
+                <div id="taskDetailDue" class="mb-2"><i class="fa-regular fa-calendar-check me-2 text-muted"></i>Due By: <span></span></div>
+                <div id="taskDetailNotes" class="mb-2" style="white-space: pre-line;"><i class="fa-regular fa-note-sticky me-2 text-muted"></i><span></span></div>
+                <div id="taskDetailDisallow" class="mb-2 text-danger"><i class="fa-solid fa-ban me-2"></i>Appointments disallowed during this task</div>
+                <?php if (has_task_access('edit')): ?>
+                <form method="POST" action="<?php echo BASE_URL; ?>/calendar" class="d-flex align-items-center gap-2 mt-3">
+                    <input type="hidden" name="action" value="update_task_status">
+                    <input type="hidden" name="task_id" class="task-detail-id">
+                    <input type="hidden" name="redirect_view" value="<?php echo htmlspecialchars($view); ?>">
+                    <input type="hidden" name="redirect_date" value="<?php echo htmlspecialchars($selectedDate); ?>">
+                    <label class="text-muted mb-0" for="taskDetailStatus">Status</label>
+                    <select name="task_status" id="taskDetailStatus" class="form-select form-select-sm w-auto">
+                        <option value="New">New</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Done">Done</option>
+                        <option value="Cancel">Cancel</option>
+                    </select>
+                    <button type="submit" class="btn btn-primary btn-sm">Update</button>
+                </form>
+                <?php endif; ?>
+            </div>
+            <?php if (has_task_access('edit')): ?>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-primary btn-sm" onclick="openEditTaskModal()"><i class="fa-regular fa-pen-to-square me-1"></i>Edit Task</button>
+                <form method="POST" action="<?php echo BASE_URL; ?>/calendar" onsubmit="return confirm('Delete this task?');">
+                    <input type="hidden" name="action" value="delete_task">
+                    <input type="hidden" name="task_id" class="task-detail-id">
+                    <input type="hidden" name="redirect_view" value="<?php echo htmlspecialchars($view); ?>">
+                    <input type="hidden" name="redirect_date" value="<?php echo htmlspecialchars($selectedDate); ?>">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Delete Task</button>
+                </form>
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="aptNoteModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content">

@@ -180,7 +180,7 @@ if (!preg_match('/^#[0-9a-fA-F]{6}$/', $clinicSecondaryColor)) {
 <body>
 
     <div class="text-center my-3 no-print">
-        <button onclick="window.print()" class="btn btn-primary px-4 py-2 fw-semibold">
+        <button onclick="printInvoice()" class="btn btn-primary px-4 py-2 fw-semibold">
             <i class="fa-solid fa-print me-2"></i> Print Invoice
         </button>
         <a href="<?php echo BASE_URL; ?>/billing" class="btn btn-outline-secondary px-3 py-2 ms-2">Back to Invoices</a>
@@ -325,5 +325,14 @@ if (!preg_match('/^#[0-9a-fA-F]{6}$/', $clinicSecondaryColor)) {
         </div>
     </div>
 
+    <?php require __DIR__ . '/../../includes/letterhead_config.php'; ?>
+    <script>
+        const INVOICE_PDF_OPTIONS = { mode: 'document', printCss: true };
+        // Also called by the patient profile page, which loads this page in a hidden frame.
+        window.buildDocumentPdf = () => LetterheadPdf.build('.invoice-card', INVOICE_PDF_OPTIONS);
+        function printInvoice() {
+            LetterheadPdf.print('.invoice-card', INVOICE_PDF_OPTIONS);
+        }
+    </script>
 </body>
 </html>

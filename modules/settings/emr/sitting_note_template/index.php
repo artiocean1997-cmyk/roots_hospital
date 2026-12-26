@@ -6,7 +6,7 @@ check_auth();
 $pageTitle = "Sitting Note Template List";
 
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
-$perPage = 10;
+$perPage = list_per_page(10);
 $offset = ($page - 1) * $perPage;
 
 $countRes = mysqli_query($conn, "SELECT COUNT(*) AS total FROM sitting_note_templates");
@@ -57,7 +57,7 @@ require_once __DIR__ . '/../../../../includes/header.php';
             <a href="javascript:void(0);" onclick="downloadTableAsPDF('.sitting-note-table-box', 'Sitting_Note_Template_List.pdf', 'Sitting Note Template List')" class="export-icon-btn export-pdf" title="Download PDF">
                 <i class="fa-solid fa-file-pdf"></i>
             </a>
-            <a href="javascript:void(0);" onclick="window.print();" class="export-icon-btn export-print" title="Print">
+            <a href="javascript:void(0);" onclick="printTableAsPDF('.sitting-note-table-box', 'Sitting_Note_Template_List.pdf', 'Sitting Note Template List')" class="export-icon-btn export-print" title="Print">
                 <i class="fa-solid fa-print"></i>
             </a>
         </div>

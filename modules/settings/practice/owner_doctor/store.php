@@ -395,14 +395,27 @@ if ($action === 'save_permissions') {
         'patient',
         'appointment',
         'admin',
-        'admin_dashboard',
+        'admin_team',
+        'admin_accounting',
+        'admin_inventory',
+        'admin_lab',
+        'admin_tasks',
         'settings',
         'settings_practice',
         'settings_payment',
         'settings_growth',
         'settings_emr',
         'settings_profile',
-        'settings_inventory'
+        'settings_inventory',
+        'reports',
+        'report_summary',
+        'report_patients',
+        'report_appointments',
+        'report_treatments',
+        'report_accounting',
+        'report_inventory',
+        'report_lab',
+        'report_tasks'
     ];
     $entryLevels = ['No Access', 'Access'];
     $accessLevels = ['No Access', 'Same Day', 'Same Day +', 'Any Day'];
@@ -453,9 +466,10 @@ if ($action === 'save_permissions') {
         $deleteProvided = array_key_exists('delete', $row);
         $delete = $deleteProvided ? $row['delete'] : ($existingDelete['allow_delete'] ?? 'No Access');
         $report = $row['report'] ?? '';
+        $editLevels = $moduleSlug === 'report_tasks' ? $entryLevels : $accessLevels;
         if (!in_array($entry, $entryLevels, true) ||
             !in_array($view, $entryLevels, true) ||
-            !in_array($edit, $accessLevels, true) ||
+            !in_array($edit, $editLevels, true) ||
             !in_array($delete, $accessLevels, true) ||
             !in_array($report, $entryLevels, true)) {
             mysqli_rollback($conn);

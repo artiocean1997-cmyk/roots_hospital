@@ -53,6 +53,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $chair_no = intval($_POST['chair_no'] ?? 1);
     $notes = clean_input($conn, $_POST['notes'] ?? '');
 
+    $unavail = in_array($status, ['Cancelled', 'No-Show'], true) ? null : find_doctor_unavailability($conn, $doctor_id, $appointment_date, $start_time, $end_time);
+
     $sql = "UPDATE appointments SET 
             doctor_id = $doctor_id, 
             appointment_date = '$appointment_date', 
@@ -64,7 +66,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             notes = '$notes' 
             WHERE id = $id";
 
-    if (mysqli_query($conn, $sql)) {
+    if ($unavail) {
+        $error = doctor_unavailability_message($conn, $doctor_id, $unavail);
+    } elseif (mysqli_query($conn, $sql)) {
         set_flash('success', "Appointment updated successfully!");
         header("Location: " . BASE_URL . "/calendar?date=" . $appointment_date . "&new_apt_id=" . $id . "&is_rescheduled=1");
         exit();
@@ -175,6 +179,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <script>
 const doctorWorkingHoursMap = <?php echo json_encode($doctorWorkingHoursMap); ?>;
+const doctorUnavailabilityMap = <?php echo json_encode(get_doctor_unavailability_map($conn)); ?>;
+const originalApt = {
+    doctorId: <?php echo intval($app['doctor_id']); ?>,
+    date: '<?php echo htmlspecialchars($app['appointment_date']); ?>',
+    time: '<?php echo substr($app['start_time'], 0, 5); ?>'
+};
+
+function findDoctorAbsence(docId, dateVal, startMin, endMin) {
+    const list = doctorUnavailabilityMap[docId] || [];
+    const slotStart = `${dateVal}T${minutesToTime(startMin)}`;
+    const slotEnd = `${dateVal}T${minutesToTime(endMin)}`;
+    return list.find(u => u.from < slotEnd && u.to > slotStart) || null;
+}
+
 const dayNamesLookup = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function timeToMinutes(tStr) {
@@ -250,7 +268,11 @@ function updateEditTimeSlots(preferredTime) {
     const currentVal = preferredTime || timeSelect.value || '<?php echo substr($app['start_time'], 0, 5); ?>';
     timeSelect.innerHTML = '';
 
+    const isOriginalSlot = (time24) => docId === originalApt.doctorId && dateVal === originalApt.date && time24 === originalApt.time;
+
     let matched = false;
+    let firstAvailable = null;
+    let lastAbsence = null;
     shifts.forEach((shift) => {
         const optGroup = document.createElement('optgroup');
         optGroup.label = `${shift.label} (${formatTime12h(minutesToTime(shift.start))} - ${formatTime12h(minutesToTime(shift.end))})`;
@@ -262,9 +284,19 @@ function updateEditTimeSlots(preferredTime) {
             opt.value = time24;
             opt.textContent = `${timeLabel} (${time24})`;
 
-            if (currentVal && (currentVal === time24 || currentVal.startsWith(time24))) {
-                opt.selected = true;
-                matched = true;
+            const absence = findDoctorAbsence(docId, dateVal, m, m + 15);
+            if (absence) {
+                opt.textContent += ` - Doctor Unavailable (${absence.reason})`;
+                lastAbsence = absence;
+            }
+            if (absence && !isOriginalSlot(time24)) {
+                opt.disabled = true;
+            } else {
+                if (!firstAvailable) firstAvailable = opt;
+                if (currentVal && (currentVal === time24 || currentVal.startsWith(time24))) {
+                    opt.selected = true;
+                    matched = true;
+                }
             }
 
             optGroup.appendChild(opt);
@@ -275,8 +307,12 @@ function updateEditTimeSlots(preferredTime) {
         }
     });
 
-    if (!matched && timeSelect.options.length > 0) {
-        timeSelect.selectedIndex = 0;
+    if (!firstAvailable && lastAbsence) {
+        timeSelect.innerHTML = `<option value="">Doctor unavailable on this day (${lastAbsence.reason})</option>`;
+        return;
+    }
+    if (!matched && firstAvailable) {
+        firstAvailable.selected = true;
     }
 }
 
